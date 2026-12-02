@@ -6,6 +6,10 @@ export class BarcodeLabelValueObject {
     public readonly specsSummary: string,
     public readonly locationName: string,
     public readonly price: number | null,
+    public readonly entryDate: Date,
+    public readonly color: string | null = null,
+    public readonly companyName: string | null = null,
+    public readonly companyRuc: string | null = null,
   ) {}
 
   static formatSpecs(props: {

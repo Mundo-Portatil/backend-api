@@ -34,4 +34,12 @@ export class PrintModelBarcodeLabelsHttpDto implements PrintModelBarcodeLabelsCo
   @IsUUID('4')
   @IsOptional()
   locationId?: string;
+
+  @ApiPropertyOptional({
+    example: '10bd5ae0-ad2f-449a-93e3-69bd3f012724',
+    description: 'UUID de la empresa facturadora para resolver el último ingreso exacto (opcional)',
+  })
+  @IsUUID('4')
+  @IsOptional()
+  companyId?: string;
 }

@@ -264,6 +264,7 @@ export class UnifiedInventoryInboundUseCase {
               val.costPrice,
               val.salePrice,
               tx,
+              { markInbound: true },
             );
             resultingStock += updatedStock.quantity;
           }
@@ -288,6 +289,7 @@ export class UnifiedInventoryInboundUseCase {
             val.costPrice,
             val.salePrice,
             tx,
+            { markInbound: true },
           );
 
           itemResults.push({

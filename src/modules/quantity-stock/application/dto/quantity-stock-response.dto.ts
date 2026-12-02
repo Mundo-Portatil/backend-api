@@ -4,6 +4,7 @@ export interface QuantityStockResponseDto {
   catalogBrand?: string;
   catalogModel?: string;
   catalogSku?: string;
+  isSerialized?: boolean;
   locationId: string;
   locationName?: string;
   companyId: string;
@@ -14,5 +15,7 @@ export interface QuantityStockResponseDto {
   salePrice: number | null;
   minStockThreshold?: number;
   isLowStock?: boolean;
+  createdAt?: Date;
+  lastInboundAt?: Date;
   updatedAt: Date;
 }

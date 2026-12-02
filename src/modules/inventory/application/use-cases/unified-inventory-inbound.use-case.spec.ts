@@ -127,7 +127,7 @@ describe('UnifiedInventoryInboundUseCase', () => {
       expect.anything(),
     );
 
-    // Verifica que QuantityStock se haya incrementado en 2 para comp-a y en 1 para comp-b
+    // Verifica que QuantityStock se haya incrementado en 2 para comp-a y en 1 para comp-b con markInbound: true
     expect(mockQuantityStockRepository.upsert).toHaveBeenCalledWith(
       catalog.id,
       'loc-central',
@@ -136,6 +136,7 @@ describe('UnifiedInventoryInboundUseCase', () => {
       undefined,
       2000,
       expect.anything(),
+      { markInbound: true },
     );
 
     expect(mockQuantityStockRepository.upsert).toHaveBeenCalledWith(
@@ -146,6 +147,7 @@ describe('UnifiedInventoryInboundUseCase', () => {
       undefined,
       2000,
       expect.anything(),
+      { markInbound: true },
     );
   });
 
@@ -185,6 +187,7 @@ describe('UnifiedInventoryInboundUseCase', () => {
       50,
       85,
       expect.anything(),
+      { markInbound: true },
     );
   });
 

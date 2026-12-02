@@ -127,6 +127,7 @@ export class AdjustQuantityStockUseCase {
       catalogBrand: catalogItem.brand,
       catalogModel: catalogItem.model,
       catalogSku: catalogItem.sku,
+      isSerialized: catalogItem.isSerialized,
       locationId: saved.locationId,
       locationName: location.name,
       companyId: saved.companyId,
@@ -137,6 +138,8 @@ export class AdjustQuantityStockUseCase {
       salePrice: saved.salePrice,
       minStockThreshold: catalogItem.minStockThreshold,
       isLowStock: saved.quantity <= catalogItem.minStockThreshold,
+      createdAt: saved.createdAt,
+      lastInboundAt: saved.lastInboundAt,
       updatedAt: saved.updatedAt,
     };
   }

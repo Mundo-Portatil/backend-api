@@ -8,6 +8,10 @@ import { CATALOG_REPOSITORY } from '../../../catalog/domain/ports/out/catalog-re
 import type { CatalogRepositoryPort } from '../../../catalog/domain/ports/out/catalog-repository.port';
 import { LOCATION_REPOSITORY } from '../../../locations/domain/ports/out/location-repository.port';
 import type { LocationRepositoryPort } from '../../../locations/domain/ports/out/location-repository.port';
+import { QUANTITY_STOCK_REPOSITORY } from '../../../quantity-stock/domain/ports/out/quantity-stock-repository.port';
+import type { QuantityStockRepositoryPort } from '../../../quantity-stock/domain/ports/out/quantity-stock-repository.port';
+import { COMPANY_REPOSITORY } from '../../../companies/domain/ports/out/company-repository.port';
+import type { CompanyRepositoryPort } from '../../../companies/domain/ports/out/company-repository.port';
 import { AUDIT_LOG_PORT } from '../../../../shared/domain/ports/audit-log.port';
 import type { AuditLogPort } from '../../../../shared/domain/ports/audit-log.port';
 import type { PrintModelBarcodeLabelsCommandDto } from '../dto/print-model-barcode-labels-command.dto';
@@ -20,6 +24,10 @@ export class PrintModelBarcodeLabelsUseCase {
     private readonly catalogRepository: CatalogRepositoryPort,
     @Inject(LOCATION_REPOSITORY)
     private readonly locationRepository: LocationRepositoryPort,
+    @Inject(QUANTITY_STOCK_REPOSITORY)
+    private readonly quantityStockRepository: QuantityStockRepositoryPort,
+    @Inject(COMPANY_REPOSITORY)
+    private readonly companyRepository: CompanyRepositoryPort,
     @Inject(AUDIT_LOG_PORT)
     private readonly auditLogPort: AuditLogPort,
   ) {}
@@ -52,6 +60,48 @@ export class PrintModelBarcodeLabelsUseCase {
       }
     }
 
+    let entryDate: Date = catalogItem.createdAt;
+    let resolvedPrice: number | null = catalogItem.basePrice;
+    let resolvedCompanyId: string | null = null;
+    let resolvedCompanyName: string | null = null;
+    let resolvedCompanyRuc: string | null = null;
+
+    if (dto.companyId) {
+      const company = await this.companyRepository.findById(dto.companyId);
+      if (!company) {
+        throw new NotFoundException(`Empresa con ID "${dto.companyId}" no encontrada`);
+      }
+      resolvedCompanyId = company.id;
+      resolvedCompanyName = company.name;
+      resolvedCompanyRuc = company.ruc;
+
+      const stock = await this.quantityStockRepository.findByCatalogLocationAndCompany(
+        catalogItem.id,
+        location.id,
+        company.id,
+      );
+      if (stock) {
+        entryDate = stock.lastInboundAt;
+        if (stock.salePrice !== null) {
+          resolvedPrice = stock.salePrice;
+        }
+      }
+    } else {
+      const latest = await this.quantityStockRepository.findLatestInboundByCatalogAndLocation(
+        catalogItem.id,
+        location.id,
+      );
+      if (latest) {
+        entryDate = latest.stock.lastInboundAt;
+        resolvedCompanyId = latest.companyId;
+        resolvedCompanyName = latest.companyName;
+        resolvedCompanyRuc = latest.companyRuc;
+        if (latest.stock.salePrice !== null) {
+          resolvedPrice = latest.stock.salePrice;
+        }
+      }
+    }
+
     const specsParts = [
       catalogItem.processor,
       catalogItem.ramCapacity,
@@ -63,7 +113,6 @@ export class PrintModelBarcodeLabelsUseCase {
     const specsSummary = specsParts.length > 0 ? specsParts.join(' | ') : 'N/A';
     const title = `${catalogItem.brand} ${catalogItem.model}`;
     const locationName = location.name;
-    const price = catalogItem.basePrice;
 
     const labels: ModelBarcodeLabelResponseDto[] = [];
     for (let i = 1; i <= dto.copies; i++) {
@@ -73,9 +122,13 @@ export class PrintModelBarcodeLabelsUseCase {
         title,
         specsSummary,
         locationName,
-        price,
+        price: resolvedPrice,
         copyNumber: i,
         totalCopies: dto.copies,
+        entryDate,
+        companyId: resolvedCompanyId,
+        companyName: resolvedCompanyName,
+        companyRuc: resolvedCompanyRuc,
       });
     }
 
@@ -88,6 +141,8 @@ export class PrintModelBarcodeLabelsUseCase {
         sku: catalogItem.sku,
         copies: dto.copies,
         locationId: location.id,
+        companyId: resolvedCompanyId,
+        entryDate: entryDate.toISOString(),
       },
       ipAddress,
     });

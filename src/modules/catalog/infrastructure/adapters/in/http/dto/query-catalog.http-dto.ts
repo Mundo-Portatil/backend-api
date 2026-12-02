@@ -8,6 +8,11 @@ export class QueryCatalogHttpDto {
   @IsOptional()
   categoryId?: string;
 
+  @ApiPropertyOptional({ description: 'UUID de ubicación para calcular totalStock filtrado a esa sede (opcional)' })
+  @IsUUID('4')
+  @IsOptional()
+  locationId?: string;
+
   @ApiPropertyOptional({ description: 'Filtrar por estado activo/inactivo' })
   @IsBoolean()
   @IsOptional()

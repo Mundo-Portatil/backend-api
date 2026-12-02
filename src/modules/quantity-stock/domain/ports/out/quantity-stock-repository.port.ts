@@ -17,11 +17,17 @@ export interface QuantityStockWithCatalog {
   catalogBrand: string;
   catalogModel: string;
   catalogSku: string;
+  isSerialized: boolean;
   minStockThreshold: number;
   locationName: string;
   companyId: string;
   companyName: string;
   companyRuc: string;
+}
+
+export interface QuantityStockUpsertOptions {
+  markInbound?: boolean;
+  initialLastInboundAt?: Date;
 }
 
 export interface QuantityStockRepositoryPort {
@@ -33,9 +39,16 @@ export interface QuantityStockRepositoryPort {
     companyId: string,
     tx?: unknown,
   ): Promise<QuantityStockEntity | null>;
+  findLatestInboundByCatalogAndLocation(
+    catalogId: string,
+    locationId: string,
+    tx?: unknown,
+  ): Promise<QuantityStockWithCatalog | null>;
   findById(id: string, tx?: unknown): Promise<QuantityStockEntity | null>;
   findAll(options?: QuantityStockFilterOptions): Promise<{ items: QuantityStockWithCatalog[]; total: number }>;
+  hasPositiveStockForCatalog(catalogId: string): Promise<boolean>;
   update(stock: QuantityStockEntity, tx?: unknown): Promise<QuantityStockEntity>;
+  delete(id: string, tx?: unknown): Promise<void>;
   upsert(
     catalogId: string,
     locationId: string,
@@ -44,5 +57,6 @@ export interface QuantityStockRepositoryPort {
     costPrice?: number,
     salePrice?: number,
     tx?: unknown,
+    options?: QuantityStockUpsertOptions,
   ): Promise<QuantityStockEntity>;
 }

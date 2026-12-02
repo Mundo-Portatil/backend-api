@@ -15,4 +15,8 @@ export interface CatalogItemResponseDto {
   isSecondHand: boolean;
   active: boolean;
   createdAt: Date;
+  categoryName?: string;
+  totalStock?: number;
+  centralStock?: number;
+  puestosStock?: number;
 }

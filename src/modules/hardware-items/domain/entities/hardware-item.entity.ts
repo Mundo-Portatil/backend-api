@@ -64,68 +64,6 @@ export class HardwareItemEntity {
     );
   }
 
-  attachChild(child: HardwareItemEntity): HardwareItemEntity {
-    if (child.id === this.id) {
-      throw new Error('An item cannot be attached to itself as a component');
-    }
-    if (this.parentChassisId === child.id) {
-      throw new Error('Cyclic component hierarchy is not allowed');
-    }
-    if (child.locationId !== this.locationId) {
-      throw new Error('Child component must be in the same location as parent chassis');
-    }
-    if (this.status !== 'EN_STOCK' || child.status !== 'EN_STOCK') {
-      throw new Error('Both parent and child must be EN_STOCK to attach');
-    }
-    if (child.parentChassisId && child.parentChassisId !== this.id) {
-      throw new Error(`Child component is already attached to chassis ${child.parentChassisId}`);
-    }
-
-    return new HardwareItemEntity(
-      child.id,
-      child.serialNumber,
-      child.catalogId,
-      this.locationId,
-      child.companyId,
-      child.status,
-      child.color,
-      this.id,
-      child.costPrice,
-      child.salePrice,
-      child.createdAt,
-      new Date(),
-      child.components,
-      this,
-      child.companyName,
-      child.companyRuc,
-    );
-  }
-
-  detachChild(child: HardwareItemEntity): HardwareItemEntity {
-    if (child.parentChassisId !== this.id) {
-      throw new Error(`Item ${child.id} is not attached to this chassis`);
-    }
-
-    return new HardwareItemEntity(
-      child.id,
-      child.serialNumber,
-      child.catalogId,
-      this.locationId,
-      child.companyId,
-      child.status,
-      child.color,
-      null,
-      child.costPrice,
-      child.salePrice,
-      child.createdAt,
-      new Date(),
-      child.components,
-      null,
-      child.companyName,
-      child.companyRuc,
-    );
-  }
-
   decommission(reason: string): HardwareItemEntity {
     if (this.status === 'VENDIDO') {
       throw new Error('Cannot decommission an item that has already been sold');
@@ -155,6 +93,7 @@ export class HardwareItemEntity {
   }
 
   updateDetails(props: {
+    serialNumber?: string;
     locationId?: string;
     catalogId?: string;
     companyId?: string;
@@ -164,10 +103,16 @@ export class HardwareItemEntity {
     status?: ItemStatusType;
     parentChassisId?: string | null;
   }): HardwareItemEntity {
+    const nextSerial =
+      props.serialNumber !== undefined ? props.serialNumber.trim().toUpperCase() : this.serialNumber;
+    if (!nextSerial) {
+      throw new Error('Serial number cannot be empty');
+    }
+
     const updatedColor = props.color !== undefined ? (props.color?.trim() || null) : this.color;
     return new HardwareItemEntity(
       this.id,
-      this.serialNumber,
+      nextSerial,
       props.catalogId !== undefined ? props.catalogId : this.catalogId,
       props.locationId !== undefined ? props.locationId : this.locationId,
       props.companyId !== undefined ? props.companyId : this.companyId,

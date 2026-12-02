@@ -8,6 +8,8 @@ export class QuantityStockEntity {
     public readonly costPrice: number | null,
     public readonly salePrice: number | null,
     public readonly updatedAt: Date,
+    public readonly createdAt: Date = updatedAt,
+    public readonly lastInboundAt: Date = updatedAt,
   ) {
     if (this.quantity < 0) {
       throw new Error('Stock quantity cannot be negative');
@@ -21,11 +23,14 @@ export class QuantityStockEntity {
     quantity: number;
     costPrice?: number | null;
     salePrice?: number | null;
+    createdAt?: Date;
+    lastInboundAt?: Date;
   }): QuantityStockEntity {
     if (props.quantity < 0) {
       throw new Error('Initial stock quantity cannot be negative');
     }
 
+    const now = new Date();
     return new QuantityStockEntity(
       '',
       props.catalogId,
@@ -34,15 +39,23 @@ export class QuantityStockEntity {
       props.quantity,
       props.costPrice ?? null,
       props.salePrice ?? null,
-      new Date(),
+      now,
+      props.createdAt ?? now,
+      props.lastInboundAt ?? now,
     );
   }
 
-  increase(amount: number, newCostPrice?: number | null, newSalePrice?: number | null): QuantityStockEntity {
+  increase(
+    amount: number,
+    newCostPrice?: number | null,
+    newSalePrice?: number | null,
+    markInbound = false,
+  ): QuantityStockEntity {
     if (amount <= 0) {
       throw new Error('Amount to increase must be greater than zero');
     }
 
+    const now = new Date();
     return new QuantityStockEntity(
       this.id,
       this.catalogId,
@@ -51,7 +64,9 @@ export class QuantityStockEntity {
       this.quantity + amount,
       newCostPrice !== undefined ? newCostPrice : this.costPrice,
       newSalePrice !== undefined ? newSalePrice : this.salePrice,
-      new Date(),
+      now,
+      this.createdAt,
+      markInbound ? now : this.lastInboundAt,
     );
   }
 
@@ -74,6 +89,8 @@ export class QuantityStockEntity {
       this.costPrice,
       this.salePrice,
       new Date(),
+      this.createdAt,
+      this.lastInboundAt,
     );
   }
 
@@ -94,6 +111,50 @@ export class QuantityStockEntity {
       this.costPrice,
       this.salePrice,
       new Date(),
+      this.createdAt,
+      this.lastInboundAt,
+    );
+  }
+
+  updateDetails(props: {
+    companyId?: string;
+    costPrice?: number | null;
+    salePrice?: number | null;
+  }): QuantityStockEntity {
+    return new QuantityStockEntity(
+      this.id,
+      this.catalogId,
+      this.locationId,
+      props.companyId ?? this.companyId,
+      this.quantity,
+      props.costPrice !== undefined ? props.costPrice : this.costPrice,
+      props.salePrice !== undefined ? props.salePrice : this.salePrice,
+      new Date(),
+      this.createdAt,
+      this.lastInboundAt,
+    );
+  }
+
+  mergeFrom(
+    source: QuantityStockEntity,
+    props?: { costPrice?: number | null; salePrice?: number | null },
+  ): QuantityStockEntity {
+    const mostRecentInbound =
+      this.lastInboundAt.getTime() >= source.lastInboundAt.getTime()
+        ? this.lastInboundAt
+        : source.lastInboundAt;
+
+    return new QuantityStockEntity(
+      this.id,
+      this.catalogId,
+      this.locationId,
+      this.companyId,
+      this.quantity + source.quantity,
+      props?.costPrice !== undefined ? props.costPrice : (this.costPrice ?? source.costPrice),
+      props?.salePrice !== undefined ? props.salePrice : (this.salePrice ?? source.salePrice),
+      new Date(),
+      this.createdAt,
+      mostRecentInbound,
     );
   }
 }

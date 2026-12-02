@@ -87,6 +87,7 @@ export class CatalogItemEntity {
   }
 
   updateDetails(props: {
+    sku?: string;
     brand?: string;
     model?: string;
     categoryId?: string;
@@ -101,9 +102,20 @@ export class CatalogItemEntity {
     isSecondHand?: boolean;
     active?: boolean;
   }): CatalogItemEntity {
+    const nextSku = props.sku !== undefined ? props.sku.trim().toUpperCase() : this.sku;
+    if (!nextSku) {
+      throw new Error('SKU cannot be empty');
+    }
+    if (props.basePrice !== undefined && props.basePrice < 0) {
+      throw new Error('Base price cannot be negative');
+    }
+    if (props.minStockThreshold !== undefined && props.minStockThreshold < 0) {
+      throw new Error('Minimum stock threshold cannot be negative');
+    }
+
     return new CatalogItemEntity(
       this.id,
-      this.sku,
+      nextSku,
       props.brand !== undefined ? props.brand.trim() : this.brand,
       props.model !== undefined ? props.model.trim() : this.model,
       props.categoryId !== undefined ? props.categoryId : this.categoryId,

@@ -18,7 +18,6 @@ import { GetBarcodeLabelUseCase } from './application/use-cases/get-barcode-labe
 import { GetBatchBarcodeLabelsUseCase } from './application/use-cases/get-batch-barcode-labels.use-case';
 import { UpdateHardwareItemUseCase } from './application/use-cases/update-hardware-item.use-case';
 import { DecommissionHardwareItemUseCase } from './application/use-cases/decommission-hardware-item.use-case';
-import { ApproveUsedComponentUseCase } from './application/use-cases/approve-used-component.use-case';
 import { HardwareItemsController } from './infrastructure/adapters/in/http/hardware-items.controller';
 
 @Module({
@@ -41,7 +40,6 @@ import { HardwareItemsController } from './infrastructure/adapters/in/http/hardw
     GetBatchBarcodeLabelsUseCase,
     UpdateHardwareItemUseCase,
     DecommissionHardwareItemUseCase,
-    ApproveUsedComponentUseCase,
     {
       provide: HARDWARE_ITEM_REPOSITORY,
       useClass: PrismaHardwareItemRepository,
@@ -53,7 +51,6 @@ import { HardwareItemsController } from './infrastructure/adapters/in/http/hardw
   ],
   exports: [
     HARDWARE_ITEM_REPOSITORY,
-    ApproveUsedComponentUseCase,
     ScanHardwareItemUseCase,
     GetHardwareItemDetailUseCase,
     GetAvailableSerialsUseCase,

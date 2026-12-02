@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { ItemStatus, Prisma } from '@prisma/client';
+import { ItemStatus, LocationType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../../../shared/infrastructure/prisma/prisma.service';
 import { CatalogItemEntity } from '../../../../domain/entities/catalog-item.entity';
 import type {
   CatalogFilterOptions,
   CatalogItemWithStockSummary,
+  CatalogListItemWithStock,
   CatalogRepositoryPort,
   LocationStockDetail,
 } from '../../../../domain/ports/out/catalog-repository.port';
@@ -36,7 +37,7 @@ export class PrismaCatalogRepository implements CatalogRepositoryPort {
     return found ? CatalogMapper.toDomain(found) : null;
   }
 
-  async findAll(options?: CatalogFilterOptions): Promise<{ items: CatalogItemEntity[]; total: number }> {
+  async findAll(options?: CatalogFilterOptions): Promise<{ items: CatalogListItemWithStock[]; total: number }> {
     const where: Prisma.ProductCatalogWhereInput = {};
 
     if (options?.categoryId) {
@@ -67,14 +68,108 @@ export class PrismaCatalogRepository implements CatalogRepositoryPort {
         skip,
         take: limit,
         orderBy: { createdAt: 'desc' },
+        include: {
+          category: {
+            select: { name: true },
+          },
+        },
       }),
       this.prisma.productCatalog.count({ where }),
     ]);
 
+    if (records.length === 0) {
+      return { items: [], total };
+    }
+
+    const catalogIds = records.map((r) => r.id);
+
+    const [stockGroups, activeLocations] = await Promise.all([
+      this.prisma.quantityStock.groupBy({
+        by: ['catalogId', 'locationId'],
+        where: {
+          catalogId: { in: catalogIds },
+          location: { active: true },
+        },
+        _sum: { quantity: true },
+      }),
+      this.prisma.location.findMany({
+        where: { active: true },
+        select: { id: true, type: true },
+      }),
+    ]);
+
+    const locationTypeById = new Map<string, LocationType>();
+    for (const loc of activeLocations) {
+      locationTypeById.set(loc.id, loc.type);
+    }
+
+    const stockByCatalog = new Map<
+      string,
+      { centralStock: number; puestosStock: number; filteredStock: number }
+    >();
+
+    for (const group of stockGroups) {
+      const qty = group._sum.quantity ?? 0;
+      const entry = stockByCatalog.get(group.catalogId) ?? {
+        centralStock: 0,
+        puestosStock: 0,
+        filteredStock: 0,
+      };
+      const locType = locationTypeById.get(group.locationId);
+
+      if (locType === LocationType.ALMACEN_CENTRAL) {
+        entry.centralStock += qty;
+      } else if (locType === LocationType.PUESTO) {
+        entry.puestosStock += qty;
+      }
+
+      if (options?.locationId && group.locationId === options.locationId) {
+        entry.filteredStock += qty;
+      }
+
+      stockByCatalog.set(group.catalogId, entry);
+    }
+
     return {
-      items: records.map(CatalogMapper.toDomain),
+      items: records.map((record) => {
+        const agg = stockByCatalog.get(record.id) ?? {
+          centralStock: 0,
+          puestosStock: 0,
+          filteredStock: 0,
+        };
+        const totalStock = options?.locationId
+          ? agg.filteredStock
+          : agg.centralStock + agg.puestosStock;
+
+        return {
+          item: CatalogMapper.toDomain(record),
+          categoryName: record.category.name,
+          totalStock,
+          centralStock: agg.centralStock,
+          puestosStock: agg.puestosStock,
+        };
+      }),
       total,
     };
+  }
+
+  async hasPhysicalStock(catalogId: string): Promise<boolean> {
+    const [hardwareCount, positiveQuantityCount] = await Promise.all([
+      this.prisma.hardwareItem.count({
+        where: {
+          catalogId,
+          status: ItemStatus.EN_STOCK,
+        },
+      }),
+      this.prisma.quantityStock.count({
+        where: {
+          catalogId,
+          quantity: { gt: 0 },
+        },
+      }),
+    ]);
+
+    return hardwareCount > 0 || positiveQuantityCount > 0;
   }
 
   async findDetailWithStockSummary(id: string): Promise<CatalogItemWithStockSummary | null> {

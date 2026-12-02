@@ -56,6 +56,10 @@ export class GetBarcodeLabelUseCase {
       specsSummary,
       locationName,
       price,
+      item.createdAt,
+      item.color,
+      item.companyName,
+      item.companyRuc,
     );
 
     await this.auditLogPort.record({
@@ -76,6 +80,10 @@ export class GetBarcodeLabelUseCase {
       specsSummary: labelVo.specsSummary,
       locationName: labelVo.locationName,
       price: labelVo.price,
+      entryDate: labelVo.entryDate,
+      color: labelVo.color,
+      companyName: labelVo.companyName,
+      companyRuc: labelVo.companyRuc,
     };
   }
 }

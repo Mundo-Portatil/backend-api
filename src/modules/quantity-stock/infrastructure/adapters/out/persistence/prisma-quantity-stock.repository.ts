@@ -5,6 +5,7 @@ import { QuantityStockEntity } from '../../../../domain/entities/quantity-stock.
 import type {
   QuantityStockFilterOptions,
   QuantityStockRepositoryPort,
+  QuantityStockUpsertOptions,
   QuantityStockWithCatalog,
 } from '../../../../domain/ports/out/quantity-stock-repository.port';
 import { QuantityStockMapper } from './quantity-stock.mapper';
@@ -70,6 +71,47 @@ export class PrismaQuantityStockRepository implements QuantityStockRepositoryPor
     return found ? QuantityStockMapper.toDomain(found) : null;
   }
 
+  async findLatestInboundByCatalogAndLocation(
+    catalogId: string,
+    locationId: string,
+    tx?: unknown,
+  ): Promise<QuantityStockWithCatalog | null> {
+    const client = this.getClient(tx);
+    const record = await client.quantityStock.findFirst({
+      where: { catalogId, locationId },
+      orderBy: { lastInboundAt: 'desc' },
+      include: {
+        catalog: true,
+        location: true,
+        company: true,
+      },
+    });
+    if (!record) return null;
+
+    return {
+      stock: QuantityStockMapper.toDomain(record),
+      catalogBrand: record.catalog.brand,
+      catalogModel: record.catalog.model,
+      catalogSku: record.catalog.sku,
+      isSerialized: record.catalog.isSerialized,
+      minStockThreshold: record.catalog.minStockThreshold,
+      locationName: record.location.name,
+      companyId: record.companyId,
+      companyName: record.company.name,
+      companyRuc: record.company.ruc,
+    };
+  }
+
+  async hasPositiveStockForCatalog(catalogId: string): Promise<boolean> {
+    const count = await this.prisma.quantityStock.count({
+      where: {
+        catalogId,
+        quantity: { gt: 0 },
+      },
+    });
+    return count > 0;
+  }
+
   async findAll(options?: QuantityStockFilterOptions): Promise<{ items: QuantityStockWithCatalog[]; total: number }> {
     const where: Prisma.QuantityStockWhereInput = {};
 
@@ -115,6 +157,7 @@ export class PrismaQuantityStockRepository implements QuantityStockRepositoryPor
       catalogBrand: record.catalog.brand,
       catalogModel: record.catalog.model,
       catalogSku: record.catalog.sku,
+      isSerialized: record.catalog.isSerialized,
       minStockThreshold: record.catalog.minStockThreshold,
       locationName: record.location.name,
       companyId: record.companyId,
@@ -142,6 +185,13 @@ export class PrismaQuantityStockRepository implements QuantityStockRepositoryPor
     return QuantityStockMapper.toDomain(updated);
   }
 
+  async delete(id: string, tx?: unknown): Promise<void> {
+    const client = this.getClient(tx);
+    await client.quantityStock.delete({
+      where: { id },
+    });
+  }
+
   async upsert(
     catalogId: string,
     locationId: string,
@@ -150,8 +200,10 @@ export class PrismaQuantityStockRepository implements QuantityStockRepositoryPor
     costPrice?: number,
     salePrice?: number,
     tx?: unknown,
+    options?: QuantityStockUpsertOptions,
   ): Promise<QuantityStockEntity> {
     const client = this.getClient(tx);
+    const now = new Date();
     const upserted = await client.quantityStock.upsert({
       where: {
         catalogId_locationId_companyId: {
@@ -167,11 +219,13 @@ export class PrismaQuantityStockRepository implements QuantityStockRepositoryPor
         quantity: incrementBy,
         costPrice: costPrice !== undefined ? costPrice : null,
         salePrice: salePrice !== undefined ? salePrice : null,
+        lastInboundAt: options?.initialLastInboundAt ?? now,
       },
       update: {
         quantity: { increment: incrementBy },
         costPrice: costPrice !== undefined ? costPrice : undefined,
         salePrice: salePrice !== undefined ? salePrice : undefined,
+        ...(options?.markInbound ? { lastInboundAt: now } : {}),
       },
     });
 

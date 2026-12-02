@@ -58,7 +58,8 @@ export class QueryHardwareItemsHttpDto {
 
   @ApiPropertyOptional({
     example: true,
-    description: 'true = Devuelve solo chasis principales/padres con sus componentes hijos incluidos',
+    deprecated: true,
+    description: '[Deprecado] true = Devuelve solo chasis principales/padres con sus componentes hijos incluidos',
   })
   @IsBoolean()
   @IsOptional()

@@ -76,8 +76,9 @@ export class CatalogController {
   @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN)
   @ApiOperation({ summary: 'Actualizar producto maestro de catálogo (ADMIN o ENCARGADO_ALMACEN)' })
   @ApiResponse({ status: 200, description: 'Producto de catálogo actualizado exitosamente' })
-  @ApiResponse({ status: 400, description: 'Categoría inválida o inactiva' })
+  @ApiResponse({ status: 400, description: 'Categoría inválida, inactiva o cambio de isSerialized con stock existente' })
   @ApiResponse({ status: 404, description: 'Producto de catálogo no encontrado' })
+  @ApiResponse({ status: 409, description: 'El SKU ya existe en otro producto' })
   async update(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: UpdateCatalogItemHttpDto,

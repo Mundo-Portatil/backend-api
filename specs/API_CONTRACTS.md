@@ -801,6 +801,7 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`
 - **Parámetros de Consulta (Query Params):**
   - `categoryId` *(opcional, UUID)*
+  - `locationId` *(opcional, UUID)*: Filtra el cálculo de `totalStock` a una ubicación específica (`centralStock` y `puestosStock` conservan el desglose global activo).
   - `active` *(opcional, boolean)*
   - `search` *(opcional, string)*: Coincidencia en SKU, marca, modelo o procesador.
   - `page` *(opcional, default: 1)*
@@ -815,6 +816,7 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
         "brand": "Acer",
         "model": "A515-56",
         "categoryId": "77e45678-e89b-12d3-a456-426614174000",
+        "categoryName": "LAPTOP",
         "processor": "Intel Core i5-1135G7",
         "ramCapacity": "16GB DDR4",
         "storageCapacity": "512GB NVMe SSD",
@@ -825,7 +827,10 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
         "basePrice": 2350,
         "isSecondHand": false,
         "active": true,
-        "createdAt": "2026-11-14T21:10:00.000Z"
+        "createdAt": "2026-11-14T21:10:00.000Z",
+        "totalStock": 7,
+        "centralStock": 5,
+        "puestosStock": 2
       }
     ],
     "total": 1,
@@ -893,15 +898,21 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
 #### 4. Actualizar Producto Maestro
 - **Ruta:** `PATCH /catalog/:id`
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
+- **Descripción:** Permite editar cualquier atributo de la ficha técnica maestra, incluyendo `sku` (validando unicidad global) y `isSerialized` (bloqueado con `400 Bad Request` si ya existen existencias físicas en inventario).
 - **Cuerpo de la Petición (`application/json`):**
   ```json
   {
+    "sku": "NB-ACER-A515-56-V2",
     "basePrice": 2400.00,
     "minStockThreshold": 3,
     "active": true
   }
   ```
 - **Respuesta Exitosa (`200 OK`):** Producto actualizado con datos reflejados.
+- **Códigos de Error:**
+  - `400 Bad Request`: Categoría inexistente/inactiva o intento de cambiar `isSerialized` con existencias físicas activas.
+  - `404 Not Found`: Producto de catálogo no encontrado.
+  - `409 Conflict`: El nuevo `sku` ya pertenece a otro producto.
 
 ---
 
@@ -946,46 +957,16 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
       "title": "Acer A515-56",
       "specsSummary": "Intel Core i5-1135G7 | 16GB DDR4 | 512GB NVMe SSD | Intel Iris Xe",
       "locationName": "Almacén Central",
-      "price": 2400
+      "price": 2400,
+      "entryDate": "2026-11-14T21:15:00.000Z",
+      "color": "Plata",
+      "companyName": "Mundo Portátil S.A.C.",
+      "companyRuc": "20601234567"
     }
   ]
   ```
 
-#### 3. Aprobar Componente de Segunda Mano
-- **Ruta:** `POST /hardware-items/approve-used`
-- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
-- **Descripción:** Incorpora formalmente al inventario un componente extraído (en estado `SEGUNDA_MANO_PENDIENTE`), pasándolo a `EN_STOCK`, asignando `locationId`, precio de venta `salePrice`, vinculándolo automáticamente a un catálogo de segunda mano (crea la variante `-USED` si no existía), manteniendo o asignando su `companyId`, e **incrementando atómicamente en 1 el saldo físico en `QuantityStock`** para dicha empresa y ubicación dentro de la misma transacción.
-- **Cuerpo de la Petición (`application/json`):**
-  ```json
-  {
-    "itemId": "22222222-3333-4444-5555-666666666666",
-    "locationId": "b2c3d4e5-f6a7-8b9c-0d1e-2f3a4b5c6d7e",
-    "companyId": "10bd5ae0-ad2f-449a-93e3-69bd3f012724",
-    "salePrice": 95.00
-  }
-  ```
-  *(Nota: `companyId` es opcional; si no se provee, hereda la empresa original del componente extraído).*
-- **Respuesta Exitosa (`200 OK`):**
-  ```json
-  {
-    "id": "22222222-3333-4444-5555-666666666666",
-    "serialNumber": "SN-RAM-8GB-01",
-    "color": null,
-    "companyId": "10bd5ae0-ad2f-449a-93e3-69bd3f012724",
-    "companyName": "Mundo Portátil S.A.C.",
-    "companyRuc": "20601234567",
-    "catalogId": "88e45678-e89b-12d3-a456-426614174USED",
-    "locationId": "b2c3d4e5-f6a7-8b9c-0d1e-2f3a4b5c6d7e",
-    "status": "EN_STOCK",
-    "parentChassisId": null,
-    "costPrice": null,
-    "salePrice": 95,
-    "createdAt": "2026-11-14T21:15:00.000Z",
-    "updatedAt": "2026-11-21T01:30:00.000Z"
-  }
-  ```
-
-#### 4. Alta Individual de Hardware
+#### 3. Alta Individual de Hardware *(Nota: `POST /hardware-items/approve-used` fue retirado en Fase 1.6)*
 - **Ruta:** `POST /hardware-items`
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
 - **Descripción:** Registra una unidad física individual serializada, asignando obligatoriamente su empresa propietaria (`companyId`), color opcional (`color`), sincronizando e incrementando en 1 el saldo correspondiente en `QuantityStock`.
@@ -1083,7 +1064,7 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
 #### 9. Obtener Etiqueta Térmica 1D Individual
 - **Ruta:** `GET /hardware-items/:id/barcode-label`
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`
-- **Descripción:** Devuelve los datos formateados para impresión térmica de etiqueta 1D Code 128 usando el número de serie único y registra `PRINT_BARCODE_LABEL`.
+- **Descripción:** Devuelve los datos formateados para impresión térmica de etiqueta 1D Code 128 usando el número de serie único, incluyendo `entryDate` (igual a `HardwareItem.createdAt`), `color`, `companyName` y `companyRuc`, y registra `PRINT_BARCODE_LABEL`.
 
 #### 10. Detalle de Hardware
 - **Ruta:** `GET /hardware-items/:id`
@@ -1101,17 +1082,27 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
   }
   ```
 
-#### 12. Actualizar Precios/Ubicación/Estado
+#### 12. Actualizar Serie, Color, Empresa, Precios, Ubicación o Estado
 - **Ruta:** `PATCH /hardware-items/:id`
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
+- **Descripción:** Actualiza los atributos operativos y comerciales de la unidad serializada (`serialNumber`, `color`, `companyId`, `costPrice`, `salePrice`, `locationId`, `status`). Si modifica `companyId`, `locationId` o su pertenencia al estado `EN_STOCK`, sincroniza atómicamente `QuantityStock` (`-1` en la combinación anterior, `+1` en la nueva) sin alterar `lastInboundAt`.
 - **Cuerpo de la Petición (`application/json`):**
   ```json
   {
+    "serialNumber": "SN-ACER-99881-FIX",
+    "color": "Plata",
+    "companyId": "10bd5ae0-ad2f-449a-93e3-69bd3f012724",
+    "costPrice": 1850.00,
     "salePrice": 2450.00,
     "locationId": "b2c3d4e5-f6a7-8b9c-0d1e-2f3a4b5c6d7e",
     "status": "EN_STOCK"
   }
   ```
+- **Respuesta Exitosa (`200 OK`):** Objeto `HardwareItem` actualizado incluyendo `color`, `companyId`, `companyName` y `companyRuc`.
+- **Códigos de Error:**
+  - `400 Bad Request`: Empresa o ubicación inactiva, o número de serie vacío.
+  - `404 Not Found`: Hardware o empresa no encontrados.
+  - `409 Conflict`: El nuevo `serialNumber` ya existe en otro equipo.
 
 ---
 
@@ -1150,6 +1141,9 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
     "salePrice": 25,
     "minStockThreshold": 5,
     "isLowStock": false,
+    "isSerialized": false,
+    "createdAt": "2026-11-14T21:40:00.000Z",
+    "lastInboundAt": "2026-11-14T21:40:00.000Z",
     "updatedAt": "2026-11-14T21:40:00.000Z"
   }
   ```
@@ -1157,7 +1151,7 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
 #### 2. Ajuste Manual de Inventario (Conteo Físico o Merma)
 - **Ruta:** `PATCH /quantity-stock/adjust`
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
-- **Descripción:** Ajusta la cantidad física total a un valor absoluto para un catálogo, ubicación y empresa propietaria con `reason` obligatorio. Calcula el delta y emite `ADJUST_QUANTITY_STOCK`.
+- **Descripción:** Ajusta la cantidad física total a un valor absoluto para un catálogo, ubicación y empresa propietaria con `reason` obligatorio (no modifica `lastInboundAt`). Calcula el delta y emite `ADJUST_QUANTITY_STOCK`.
   > [!IMPORTANT]
   > **Protección de Integridad:** Si el producto cuenta con números de serie físicos activos en stock (`HardwareItem` en estado `EN_STOCK`), la petición será **rechazada con `400 Bad Request`**, ya que el stock de productos serializados debe ajustarse mediante el ciclo de vida de sus series (baja o ingreso).
 - **Cuerpo de la Petición (`application/json`):**
@@ -1172,7 +1166,25 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
   ```
 - **Respuesta Exitosa (`200 OK`):** Stock ajustado con nuevo saldo reflejado.
 
-#### 3. Listar Stock Cuantitativo y Alertas de Stock Bajo
+#### 3. Editar Precios o Reasignar Empresa de Stock Cuantitativo
+- **Ruta:** `PATCH /quantity-stock/:id`
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
+- **Descripción:** Actualiza `costPrice`, `salePrice` o reasigna `companyId` de una línea de inventario por cantidad (sin alterar conteo físico ni actualizar `lastInboundAt`). Si al cambiar `companyId` ya existe otro registro para `(catalogId, locationId, newCompanyId)`, fusiona atómicamente ambas filas sumando `quantity`, conservando el `lastInboundAt` más reciente y eliminando la fila origen. Rechaza con `400 Bad Request` si el catálogo es serializado (`isSerialized === true`).
+- **Parámetros de Ruta:** `:id` (UUIDv4 obligatorio).
+- **Cuerpo de la Petición (`application/json`):**
+  ```json
+  {
+    "companyId": "10bd5ae0-ad2f-449a-93e3-69bd3f012724",
+    "costPrice": 14.00,
+    "salePrice": 28.00
+  }
+  ```
+- **Respuesta Exitosa (`200 OK`):** Registro actualizado o resultante de la fusión con `createdAt`, `lastInboundAt` y `updatedAt`.
+- **Códigos de Error:**
+  - `400 Bad Request`: Producto serializado, body vacío o empresa destino inactiva.
+  - `404 Not Found`: Registro de stock o empresa no encontrados.
+
+#### 4. Listar Stock Cuantitativo y Alertas de Stock Bajo
 - **Ruta:** `GET /quantity-stock`
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`
 - **Parámetros de Consulta (Query Params):**
@@ -1203,6 +1215,9 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
         "salePrice": 25,
         "minStockThreshold": 5,
         "isLowStock": true,
+        "isSerialized": false,
+        "createdAt": "2026-11-14T21:40:00.000Z",
+        "lastInboundAt": "2026-11-14T21:40:00.000Z",
         "updatedAt": "2026-11-14T21:40:00.000Z"
       }
     ],
@@ -1300,13 +1315,14 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
 #### 2. Generar Lote de Etiquetas 1D por Modelo de Catálogo
 - **Ruta:** `POST /inventory/barcode-labels/by-model`
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`
-- **Descripción:** Genera $N$ copias de etiquetas térmicas idénticas para mercadería cuantitativa (mouses, teclados, fuentes, cables) utilizando el `sku` del catálogo maestro como valor de código de barras 1D Code 128. Emite `PRINT_MODEL_BARCODE_LABELS`.
+- **Descripción:** Genera $N$ copias de etiquetas térmicas idénticas para mercadería cuantitativa (mouses, teclados, fuentes, cables) utilizando el `sku` del catálogo maestro como valor de código de barras 1D Code 128. Resuelve `entryDate` usando `QuantityStock.lastInboundAt` (de la empresa enviada en `companyId` opcional, o del ingreso más reciente en `locationId` si se omite `companyId`, con fallback a `ProductCatalog.createdAt`). Emite `PRINT_MODEL_BARCODE_LABELS`.
 - **Cuerpo de la Petición (`application/json`):**
   ```json
   {
     "catalogId": "55e45678-e89b-12d3-a456-426614174005",
     "copies": 5,
-    "locationId": "loc-almacen-central-uuid"
+    "locationId": "loc-almacen-central-uuid",
+    "companyId": "10bd5ae0-ad2f-449a-93e3-69bd3f012724"
   }
   ```
 - **Respuesta Exitosa (`200 OK`):**
@@ -1320,7 +1336,11 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
       "locationName": "Almacén Central",
       "price": 25.00,
       "copyNumber": 1,
-      "totalCopies": 5
+      "totalCopies": 5,
+      "entryDate": "2026-11-14T21:40:00.000Z",
+      "companyId": "10bd5ae0-ad2f-449a-93e3-69bd3f012724",
+      "companyName": "Mundo Portátil S.A.C.",
+      "companyRuc": "20601234567"
     },
     {
       "catalogId": "55e45678-e89b-12d3-a456-426614174005",
@@ -1330,7 +1350,11 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
       "locationName": "Almacén Central",
       "price": 25.00,
       "copyNumber": 2,
-      "totalCopies": 5
+      "totalCopies": 5,
+      "entryDate": "2026-11-14T21:40:00.000Z",
+      "companyId": "10bd5ae0-ad2f-449a-93e3-69bd3f012724",
+      "companyName": "Mundo Portátil S.A.C.",
+      "companyRuc": "20601234567"
     }
   ]
   ```
@@ -1579,29 +1603,29 @@ Obtiene el detalle completo de una guía de distribución directa por su UUID o 
 | `PATCH`| `/categories/:id` | `ADMIN`, `ENCARGADO_ALMACEN` | Editar o Desactivar Categoría |
 | **Fase 1: Catálogo** | | | |
 | `POST` | `/catalog` | `ADMIN`, `ENCARGADO_ALMACEN` | Formulario Alta de Producto Maestro |
-| `GET` | `/catalog` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Vista Catálogo Maestro con Búsqueda y Paginación |
+| `GET` | `/catalog` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Vista Catálogo Maestro con Stock agregado (`totalStock`, `centralStock`, `puestosStock`, `categoryName`) |
 | `GET` | `/catalog/:id` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Ficha Técnica con Stock consolidado y desglose por empresa |
-| `PATCH`| `/catalog/:id` | `ADMIN`, `ENCARGADO_ALMACEN` | Edición de Ficha Técnica, Precios y Soft Delete |
+| `PATCH`| `/catalog/:id` | `ADMIN`, `ENCARGADO_ALMACEN` | Edición completa de Ficha Técnica (`sku`, `isSerialized` con validación) y Soft Delete |
 | **Fase 1.5: Inventario Unificado** | | | |
 | `POST` | `/inventory/inbound` | `ADMIN`, `ENCARGADO_ALMACEN` | **Ingreso Unificado a Almacén Central** (con empresa y color) |
-| `POST` | `/inventory/barcode-labels/by-model` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Imprimir N etiquetas por Modelo de Catálogo (SKU) |
+| `POST` | `/inventory/barcode-labels/by-model` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Imprimir N etiquetas por Modelo (con `entryDate` desde `lastInboundAt` y `companyId` opcional) |
 | **Fase 1: Hardware Items** | | | |
 | `POST` | `/hardware-items/validate-serials` | `ADMIN`, `ENCARGADO_ALMACEN` | Validación en vivo al pistolear series en lote |
-| `POST` | `/hardware-items/barcode-labels/batch` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Cola de Impresión Térmica de Etiquetas 1D |
-| `POST` | `/hardware-items/approve-used` | `ADMIN`, `ENCARGADO_ALMACEN` | Aprobación de Piezas Usadas (con empresa) |
+| `POST` | `/hardware-items/barcode-labels/batch` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Cola de Impresión Térmica de Etiquetas 1D (con `entryDate`, `color`, empresa) |
 | `POST` | `/hardware-items` | `ADMIN`, `ENCARGADO_ALMACEN` | Alta individual de equipo serializado con empresa y color |
 | `GET` | `/hardware-items/scan/:code` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | **Scanner-First**: Detección rápida de N/S, color y empresa |
 | `GET` | `/hardware-items/available-serials` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Consultar series en stock para venta o despacho (filtro de empresa) |
 | `GET` | `/hardware-items` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Tabla de Inventario Físico Serializado (filtro de empresa) |
 | `GET` | `/hardware-items/:id` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Detalle del Hardware, color, empresa y ubicación |
 | `GET` | `/hardware-items/:id/lifecycle` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | **Hoja de Vida (M6)**: Timeline de auditoría y movimientos |
-| `GET` | `/hardware-items/:id/barcode-label` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Impresión térmica de etiqueta 1D Code 128 |
-| `PATCH`| `/hardware-items/:id` | `ADMIN`, `ENCARGADO_ALMACEN` | Modificar precio de venta, ubicación o estado |
+| `GET` | `/hardware-items/:id/barcode-label` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Impresión térmica de etiqueta 1D Code 128 (con `entryDate`, `color`, empresa) |
+| `PATCH`| `/hardware-items/:id` | `ADMIN`, `ENCARGADO_ALMACEN` | Editar serie, color, empresa, precios, ubicación o estado (con sync atómica) |
 | `PATCH`| `/hardware-items/:id/decommission` | `ADMIN`, `ENCARGADO_ALMACEN` | Dar de baja lógica |
 | **Fase 1: Stock Cuantitativo** | | | |
 | `POST` | `/quantity-stock/inbound` | `ADMIN`, `ENCARGADO_ALMACEN` | Entrada directa de existencias cuantitativas por empresa |
 | `PATCH`| `/quantity-stock/adjust` | `ADMIN`, `ENCARGADO_ALMACEN` | Ajuste manual por inventario físico por empresa |
-| `GET` | `/quantity-stock` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Tabla de existencias no serializadas por empresa |
+| `PATCH`| `/quantity-stock/:id` | `ADMIN`, `ENCARGADO_ALMACEN` | Editar precios o reasignar/fusionar empresa en stock por cantidad |
+| `GET` | `/quantity-stock` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Tabla de existencias no serializadas por empresa (con `lastInboundAt`) |
 | **Fase 2: Logística Interna y Distribución de Almacén (M3)** | | | |
 | `POST` | `/transfers/direct` | `ADMIN`, `ENCARGADO_ALMACEN` | **Traslado Directo Inmediato** (Almacén Central <-> Puesto) con empresa |
 | `GET` | `/transfers` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Tabla de Guías de Distribución con Filtros y Ámbito de Puesto |
@@ -1610,5 +1634,5 @@ Obtiene el detalle completo de una guía de distribución directa por su UUID o 
 ---
 
 > [!NOTE]
-> **Actualizado hasta: Fase 1.5 (Empresas Remitentes / Facturadoras y Variantes de Color) y Fase 2 (Distribución Directa de Almacén — M3)**
+> **Actualizado hasta: Fase 1.6 (Auditoría de BD, Rendimiento en Catálogo, Fechas de Etiquetas y Edición Completa) y Fase 2 (Distribución Directa de Almacén — M3)**
 > Este documento cubre exhaustivamente todos los contratos del Core (Fase 0), Inventario Multi-Empresa (Fase 1 y 1.5) y Logística Interna / Distribución de Almacén (Fase 2). Los contratos de Ventas/POS y Facturación y Servicio Técnico/Taller serán incorporados en las fases subsecuentes.

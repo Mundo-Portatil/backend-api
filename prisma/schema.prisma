@@ -32,12 +32,6 @@ enum ItemStatus {
   DE_BAJA
 }
 
-enum ApprovalStatus {
-  PENDING
-  APPROVED
-  REJECTED
-}
-
 enum EntryMethod {
   ESCANER
   MANUAL
@@ -90,8 +84,6 @@ model User {
   transfersCreated     InternalTransfer[]         @relation("TransferCreatedBy")
   auditLogs            AuditLog[]
   ordersTech           TechnicalServiceOrder[]
-  passThroughRequested PassThroughApprovalQueue[] @relation("PassThroughRequester")
-  passThroughReviewed  PassThroughApprovalQueue[] @relation("PassThroughReviewer")
 
   @@map("users")
 }
@@ -171,8 +163,8 @@ model ProductCatalog {
   items                HardwareItem[]
   quantityStocks       QuantityStock[]
   transferItems        InternalTransferItem[]
-  passThroughApprovals PassThroughApprovalQueue[]
 
+  @@index([categoryId, active])
   @@map("product_catalog")
 }
 
@@ -205,10 +197,11 @@ model HardwareItem {
 
   saleItems       SaleItem[]
   transferItems   InternalTransferItem[]
-  secondHandQueue SecondHandApprovalQueue[]
   serviceItems    ServiceItem[]
 
   @@index([companyId])
+  @@index([catalogId, status])
+  @@index([locationId, status])
   @@map("hardware_items")
 }
 
@@ -223,6 +216,8 @@ model QuantityStock {
   quantity      Int            @default(0) // Control de unidades físicas
   costPrice     Decimal?       @db.Decimal(10, 2)
   salePrice     Decimal?       @db.Decimal(10, 2)
+  createdAt     DateTime       @default(now())
+  lastInboundAt DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
   company       Company        @relation(fields: [companyId], references: [id])
@@ -233,50 +228,9 @@ model QuantityStock {
 
   @@unique([catalogId, locationId, companyId])
   @@index([companyId])
+  @@index([catalogId])
+  @@index([locationId])
   @@map("quantity_stocks")
-}
-
-// ==========================================
-// M5: COLAS DE APROBACIÓN (SEGUNDA MANO Y PASES)
-// ==========================================
-
-model SecondHandApprovalQueue {
-  id                  String         @id @default(uuid())
-  itemId              String
-  extractedFromSaleId String?
-  requestedByUserId   String
-  status              ApprovalStatus @default(PENDING)
-  notes               String?
-  createdAt           DateTime       @default(now())
-
-  item                HardwareItem   @relation(fields: [itemId], references: [id])
-
-  @@map("second_hand_approval_queue")
-}
-
-model PassThroughApprovalQueue {
-  id                String          @id @default(uuid())
-  saleItemId        String          @unique
-  tempModelName     String          // Modelo rápido capturado en el POS
-  sourceVendor      String          // Puesto o proveedor vecino de origen
-  serialNumber      String?         // N/S opcional para ticket y garantía
-  purchasePrice     Decimal         @db.Decimal(10, 2) // Costo pagado/acordado con el vecino
-  salePrice         Decimal         @db.Decimal(10, 2) // Precio cobrado al cliente
-  isPaidFromCash    Boolean         @default(false)    // true = Se sacó efectivo de caja al momento
-  isSettled         Boolean         @default(false)    // true = Deuda con puesto vecino ya liquidada
-  status            ApprovalStatus  @default(PENDING)
-  approvedCatalogId String?         // Se vincula al catálogo (M1) cuando la Admin aprueba
-  requestedByUserId String
-  reviewedByUserId  String?
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
-
-  saleItem          SaleItem        @relation(fields: [saleItemId], references: [id])
-  approvedCatalog   ProductCatalog? @relation(fields: [approvedCatalogId], references: [id])
-  requestedBy       User            @relation("PassThroughRequester", fields: [requestedByUserId], references: [id])
-  reviewedBy        User?           @relation("PassThroughReviewer", fields: [reviewedByUserId], references: [id])
-
-  @@map("pass_through_approval_queue")
 }
 
 // ==========================================
@@ -300,20 +254,17 @@ model Sale {
 }
 
 model SaleItem {
-  id                   String                    @id @default(uuid())
-  saleId               String
-  itemId               String?                   // Ítem serializado propio (si aplica)
-  quantityStockId      String?                   // Stock cuantitativo propio (si aplica)
-  quantity             Int                       @default(1)
-  unitPrice            Decimal                   @db.Decimal(10, 2)
-  isGift               Boolean                   @default(false)
-  isUpgradeReplacement Boolean                   @default(false)
-  isPassThrough        Boolean                   @default(false) // true = Producto obtenido por pase de otro puesto
+  id              String         @id @default(uuid())
+  saleId          String
+  itemId          String?        // Ítem serializado propio (si aplica)
+  quantityStockId String?        // Stock cuantitativo propio (si aplica)
+  quantity        Int            @default(1)
+  unitPrice       Decimal        @db.Decimal(10, 2)
+  isGift          Boolean        @default(false)
 
-  sale                 Sale                      @relation(fields: [saleId], references: [id])
-  item                 HardwareItem?             @relation(fields: [itemId], references: [id])
-  quantityStock        QuantityStock?            @relation(fields: [quantityStockId], references: [id])
-  passThroughRecord    PassThroughApprovalQueue?
+  sale            Sale           @relation(fields: [saleId], references: [id])
+  item            HardwareItem?  @relation(fields: [itemId], references: [id])
+  quantityStock   QuantityStock? @relation(fields: [quantityStockId], references: [id])
 
   @@map("sale_items")
 }
@@ -431,20 +382,19 @@ model ServiceItem {
 // ==========================================
 
 model CashClosing {
-  id                  String   @id @default(uuid())
-  locationId          String
-  userId              String
-  totalCashFound      Decimal  @db.Decimal(10, 2)
-  amountWithdrawn     Decimal  @db.Decimal(10, 2)
-  retainedBalance     Decimal  @db.Decimal(10, 2)
-  passThroughExpenses Decimal  @default(0.00) @db.Decimal(10, 2) // Egresos pagados en efectivo por productos de pase
-  expectedBalance     Decimal  @db.Decimal(10, 2)
-  difference          Decimal  @db.Decimal(10, 2)
-  notes               String?
-  closedAt            DateTime @default(now())
+  id              String   @id @default(uuid())
+  locationId      String
+  userId          String
+  totalCashFound  Decimal  @db.Decimal(10, 2)
+  amountWithdrawn Decimal  @db.Decimal(10, 2)
+  retainedBalance Decimal  @db.Decimal(10, 2)
+  expectedBalance Decimal  @db.Decimal(10, 2)
+  difference      Decimal  @db.Decimal(10, 2)
+  notes           String?
+  closedAt        DateTime @default(now())
 
-  location            Location @relation(fields: [locationId], references: [id])
-  user                User     @relation(fields: [userId], references: [id])
+  location        Location @relation(fields: [locationId], references: [id])
+  user            User     @relation(fields: [userId], references: [id])
 
   @@map("cash_closings")
 }
@@ -464,5 +414,7 @@ model AuditLog {
 
   user      User?    @relation(fields: [userId], references: [id])
 
+  @@index([module, createdAt])
+  @@index([userId])
   @@map("audit_logs")
 }

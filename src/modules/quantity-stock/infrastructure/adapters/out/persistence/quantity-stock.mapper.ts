@@ -12,6 +12,8 @@ export class QuantityStockMapper {
       raw.costPrice ? Number(raw.costPrice) : null,
       raw.salePrice ? Number(raw.salePrice) : null,
       raw.updatedAt,
+      raw.createdAt,
+      raw.lastInboundAt,
     );
   }
 
@@ -22,6 +24,7 @@ export class QuantityStockMapper {
     quantity: number;
     costPrice: number | null;
     salePrice: number | null;
+    lastInboundAt: Date;
   } {
     return {
       catalogId: entity.catalogId,
@@ -30,6 +33,7 @@ export class QuantityStockMapper {
       quantity: entity.quantity,
       costPrice: entity.costPrice,
       salePrice: entity.salePrice,
+      lastInboundAt: entity.lastInboundAt,
     };
   }
 }

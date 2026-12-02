@@ -33,14 +33,12 @@ import { GetBarcodeLabelUseCase } from '../../../../application/use-cases/get-ba
 import { GetBatchBarcodeLabelsUseCase } from '../../../../application/use-cases/get-batch-barcode-labels.use-case';
 import { UpdateHardwareItemUseCase } from '../../../../application/use-cases/update-hardware-item.use-case';
 import { DecommissionHardwareItemUseCase } from '../../../../application/use-cases/decommission-hardware-item.use-case';
-import { ApproveUsedComponentUseCase } from '../../../../application/use-cases/approve-used-component.use-case';
 import { CreateHardwareItemHttpDto } from './dto/create-hardware-item.http-dto';
 import { ValidateSerialsHttpDto } from './dto/validate-serials.http-dto';
 import { DecommissionHardwareHttpDto } from './dto/decommission-hardware.http-dto';
 import { UpdateHardwareItemHttpDto } from './dto/update-hardware-item.http-dto';
 import { QueryHardwareItemsHttpDto } from './dto/query-hardware-items.http-dto';
 import { BatchBarcodeLabelsHttpDto } from './dto/batch-barcode-labels.http-dto';
-import { ApproveUsedComponentHttpDto } from './dto/approve-used-component.http-dto';
 
 @ApiTags('Hardware Items')
 @ApiBearerAuth()
@@ -59,7 +57,6 @@ export class HardwareItemsController {
     private readonly getBatchBarcodeLabelsUseCase: GetBatchBarcodeLabelsUseCase,
     private readonly updateHardwareItemUseCase: UpdateHardwareItemUseCase,
     private readonly decommissionHardwareItemUseCase: DecommissionHardwareItemUseCase,
-    private readonly approveUsedComponentUseCase: ApproveUsedComponentUseCase,
   ) {}
 
   @Post('validate-serials')
@@ -80,18 +77,6 @@ export class HardwareItemsController {
     @Ip() ipAddress: string,
   ) {
     return this.getBatchBarcodeLabelsUseCase.execute(dto.hardwareItemIds, user?.id, ipAddress);
-  }
-
-  @Post('approve-used')
-  @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN)
-  @ApiOperation({ summary: 'Aprobar componente de segunda mano e incorporarlo formalmente a stock (ADMIN o ENCARGADO_ALMACEN)' })
-  @ApiResponse({ status: 200, description: 'Componente usado aprobado y vinculado a catálogo de segunda mano' })
-  async approveUsed(
-    @Body() dto: ApproveUsedComponentHttpDto,
-    @CurrentUser() user: { id: string },
-    @Ip() ipAddress: string,
-  ) {
-    return this.approveUsedComponentUseCase.execute(dto, user?.id, ipAddress);
   }
 
   @Post()
@@ -185,9 +170,13 @@ export class HardwareItemsController {
 
   @Patch(':id')
   @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN)
-  @ApiOperation({ summary: 'Actualizar precios, ubicación o estado de un hardware (ADMIN o ENCARGADO_ALMACEN)' })
+  @ApiOperation({
+    summary: 'Actualizar serie, color, empresa, precios, ubicación o estado de un hardware con sincronización atómica de QuantityStock (ADMIN o ENCARGADO_ALMACEN)',
+  })
   @ApiResponse({ status: 200, description: 'Hardware actualizado exitosamente' })
-  @ApiResponse({ status: 404, description: 'Hardware no encontrado' })
+  @ApiResponse({ status: 400, description: 'Datos inválidos o empresa/ubicación inactiva' })
+  @ApiResponse({ status: 404, description: 'Hardware o empresa no encontrados' })
+  @ApiResponse({ status: 409, description: 'Número de serie ya existe en otro equipo' })
   async update(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: UpdateHardwareItemHttpDto,

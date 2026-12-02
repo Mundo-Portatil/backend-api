@@ -9,6 +9,7 @@ import { InboundQuantityStockUseCase } from './application/use-cases/inbound-qua
 import { AdjustQuantityStockUseCase } from './application/use-cases/adjust-quantity-stock.use-case';
 import { DecreaseQuantityStockUseCase } from './application/use-cases/decrease-quantity-stock.use-case';
 import { GetQuantityStocksUseCase } from './application/use-cases/get-quantity-stocks.use-case';
+import { UpdateQuantityStockUseCase } from './application/use-cases/update-quantity-stock.use-case';
 import { QuantityStockController } from './infrastructure/adapters/in/http/quantity-stock.controller';
 
 @Module({
@@ -24,6 +25,7 @@ import { QuantityStockController } from './infrastructure/adapters/in/http/quant
     AdjustQuantityStockUseCase,
     DecreaseQuantityStockUseCase,
     GetQuantityStocksUseCase,
+    UpdateQuantityStockUseCase,
     {
       provide: QUANTITY_STOCK_REPOSITORY,
       useClass: PrismaQuantityStockRepository,

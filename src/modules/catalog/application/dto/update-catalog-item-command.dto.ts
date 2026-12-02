@@ -1,4 +1,5 @@
 export interface UpdateCatalogItemCommandDto {
+  sku?: string;
   brand?: string;
   model?: string;
   categoryId?: string;
