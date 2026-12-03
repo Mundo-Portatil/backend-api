@@ -26,19 +26,12 @@ export class UpdateHardwareItemHttpDto implements UpdateHardwareItemCommandDto {
   @IsOptional()
   color?: string | null;
 
-  @ApiPropertyOptional({ example: 160.0, nullable: true, description: 'Costo actualizado' })
+  @ApiPropertyOptional({ example: 1850.0, nullable: true, description: 'Precio único de compra actualizado (PEN)' })
   @ValidateIf((_, value) => value !== null)
   @IsNumber()
   @Min(0)
   @IsOptional()
-  costPrice?: number | null;
-
-  @ApiPropertyOptional({ example: 240.0, nullable: true, description: 'Precio de venta al público' })
-  @ValidateIf((_, value) => value !== null)
-  @IsNumber()
-  @Min(0)
-  @IsOptional()
-  salePrice?: number | null;
+  purchasePrice?: number | null;
 
   @ApiPropertyOptional({ enum: ItemStatus, description: 'Nuevo estado operativo' })
   @IsEnum(ItemStatus)

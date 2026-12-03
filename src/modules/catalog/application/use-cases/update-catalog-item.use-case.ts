@@ -95,7 +95,6 @@ export class UpdateCatalogItemUseCase {
       screenSize: saved.screenSize,
       isSerialized: saved.isSerialized,
       minStockThreshold: saved.minStockThreshold,
-      basePrice: saved.basePrice,
       isSecondHand: saved.isSecondHand,
       active: saved.active,
       createdAt: saved.createdAt,

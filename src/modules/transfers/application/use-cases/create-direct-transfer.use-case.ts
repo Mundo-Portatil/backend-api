@@ -140,7 +140,6 @@ export class CreateDirectTransferUseCase {
             item.companyId,
             -1,
             undefined,
-            undefined,
             tx,
           );
 
@@ -149,8 +148,7 @@ export class CreateDirectTransferUseCase {
             dto.toLocationId,
             item.companyId,
             1,
-            item.costPrice ?? undefined,
-            item.salePrice ?? undefined,
+            item.purchasePrice ?? undefined,
             tx,
           );
 
@@ -198,7 +196,6 @@ export class CreateDirectTransferUseCase {
             q.companyId,
             -q.quantity,
             undefined,
-            undefined,
             tx,
           );
 
@@ -208,8 +205,7 @@ export class CreateDirectTransferUseCase {
             dto.toLocationId,
             q.companyId,
             q.quantity,
-            fromStock.costPrice ?? undefined,
-            fromStock.salePrice ?? undefined,
+            fromStock.purchasePrice ?? undefined,
             tx,
           );
 

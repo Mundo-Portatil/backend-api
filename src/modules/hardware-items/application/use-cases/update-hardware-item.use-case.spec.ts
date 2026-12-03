@@ -27,7 +27,6 @@ describe('UpdateHardwareItemUseCase', () => {
       'Negro',
       null,
       1500,
-      2000,
       new Date('2026-11-10T10:00:00.000Z'),
       new Date('2026-11-10T10:00:00.000Z'),
       [],
@@ -49,8 +48,7 @@ describe('UpdateHardwareItemUseCase', () => {
           entity.status,
           entity.color,
           entity.parentChassisId,
-          entity.costPrice,
-          entity.salePrice,
+          entity.purchasePrice,
           entity.createdAt,
           entity.updatedAt,
           [],
@@ -79,7 +77,7 @@ describe('UpdateHardwareItemUseCase', () => {
 
     mockQuantityStockRepository = {
       findByCatalogLocationAndCompany: jest.fn().mockResolvedValue(
-        new QuantityStockEntity('qs-1', 'cat-1', 'loc-central', 'comp-a', 3, 1500, 2000, new Date()),
+        new QuantityStockEntity('qs-1', 'cat-1', 'loc-central', 'comp-a', 3, 1500, new Date()),
       ),
       upsert: jest.fn().mockResolvedValue({}),
     };
@@ -121,7 +119,6 @@ describe('UpdateHardwareItemUseCase', () => {
       'comp-a',
       -1,
       undefined,
-      undefined,
       { tx: true },
     );
     expect(mockQuantityStockRepository.upsert).toHaveBeenCalledWith(
@@ -130,7 +127,6 @@ describe('UpdateHardwareItemUseCase', () => {
       'comp-b',
       1,
       1500,
-      2000,
       { tx: true },
     );
   });
@@ -151,7 +147,6 @@ describe('UpdateHardwareItemUseCase', () => {
       'comp-a',
       -1,
       undefined,
-      undefined,
       { tx: true },
     );
   });
@@ -167,7 +162,6 @@ describe('UpdateHardwareItemUseCase', () => {
       'comp-a',
       1,
       1500,
-      2000,
       { tx: true },
     );
   });

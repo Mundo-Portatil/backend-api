@@ -81,14 +81,6 @@ export class CreateCatalogItemHttpDto implements CreateCatalogItemCommandDto {
   @IsOptional()
   minStockThreshold?: number;
 
-  @ApiProperty({
-    example: 2350.0,
-    description: 'Precio base referencial de venta en PEN',
-  })
-  @IsNumber()
-  @Min(0)
-  basePrice: number;
-
   @ApiPropertyOptional({
     example: false,
     default: false,

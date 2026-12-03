@@ -4,7 +4,7 @@ export interface BarcodeLabelResponseDto {
   title: string;
   specsSummary: string;
   locationName: string;
-  price: number | null;
+  purchasePrice: number | null;
   entryDate: Date;
   color: string | null;
   companyName: string | null;

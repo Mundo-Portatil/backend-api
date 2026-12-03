@@ -30,7 +30,6 @@ export class GetCatalogItemDetailUseCase {
         screenSize: detail.item.screenSize,
         isSerialized: detail.item.isSerialized,
         minStockThreshold: detail.item.minStockThreshold,
-        basePrice: detail.item.basePrice,
         isSecondHand: detail.item.isSecondHand,
         active: detail.item.active,
         createdAt: detail.item.createdAt,

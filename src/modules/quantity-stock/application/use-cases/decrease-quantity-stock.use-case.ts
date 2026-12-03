@@ -64,8 +64,7 @@ export class DecreaseQuantityStockUseCase {
       locationId: saved.locationId,
       companyId: saved.companyId,
       quantity: saved.quantity,
-      costPrice: saved.costPrice,
-      salePrice: saved.salePrice,
+      purchasePrice: saved.purchasePrice,
       updatedAt: saved.updatedAt,
     };
   }

@@ -5,8 +5,7 @@ export class QuantityStockEntity {
     public readonly locationId: string,
     public readonly companyId: string,
     public readonly quantity: number,
-    public readonly costPrice: number | null,
-    public readonly salePrice: number | null,
+    public readonly purchasePrice: number | null,
     public readonly updatedAt: Date,
     public readonly createdAt: Date = updatedAt,
     public readonly lastInboundAt: Date = updatedAt,
@@ -21,8 +20,7 @@ export class QuantityStockEntity {
     locationId: string;
     companyId: string;
     quantity: number;
-    costPrice?: number | null;
-    salePrice?: number | null;
+    purchasePrice?: number | null;
     createdAt?: Date;
     lastInboundAt?: Date;
   }): QuantityStockEntity {
@@ -37,8 +35,7 @@ export class QuantityStockEntity {
       props.locationId,
       props.companyId,
       props.quantity,
-      props.costPrice ?? null,
-      props.salePrice ?? null,
+      props.purchasePrice ?? null,
       now,
       props.createdAt ?? now,
       props.lastInboundAt ?? now,
@@ -47,8 +44,7 @@ export class QuantityStockEntity {
 
   increase(
     amount: number,
-    newCostPrice?: number | null,
-    newSalePrice?: number | null,
+    newPurchasePrice?: number | null,
     markInbound = false,
   ): QuantityStockEntity {
     if (amount <= 0) {
@@ -62,8 +58,7 @@ export class QuantityStockEntity {
       this.locationId,
       this.companyId,
       this.quantity + amount,
-      newCostPrice !== undefined ? newCostPrice : this.costPrice,
-      newSalePrice !== undefined ? newSalePrice : this.salePrice,
+      newPurchasePrice !== undefined ? newPurchasePrice : this.purchasePrice,
       now,
       this.createdAt,
       markInbound ? now : this.lastInboundAt,
@@ -86,8 +81,7 @@ export class QuantityStockEntity {
       this.locationId,
       this.companyId,
       this.quantity - amount,
-      this.costPrice,
-      this.salePrice,
+      this.purchasePrice,
       new Date(),
       this.createdAt,
       this.lastInboundAt,
@@ -108,8 +102,7 @@ export class QuantityStockEntity {
       this.locationId,
       this.companyId,
       newQuantity,
-      this.costPrice,
-      this.salePrice,
+      this.purchasePrice,
       new Date(),
       this.createdAt,
       this.lastInboundAt,
@@ -118,8 +111,7 @@ export class QuantityStockEntity {
 
   updateDetails(props: {
     companyId?: string;
-    costPrice?: number | null;
-    salePrice?: number | null;
+    purchasePrice?: number | null;
   }): QuantityStockEntity {
     return new QuantityStockEntity(
       this.id,
@@ -127,8 +119,7 @@ export class QuantityStockEntity {
       this.locationId,
       props.companyId ?? this.companyId,
       this.quantity,
-      props.costPrice !== undefined ? props.costPrice : this.costPrice,
-      props.salePrice !== undefined ? props.salePrice : this.salePrice,
+      props.purchasePrice !== undefined ? props.purchasePrice : this.purchasePrice,
       new Date(),
       this.createdAt,
       this.lastInboundAt,
@@ -137,7 +128,7 @@ export class QuantityStockEntity {
 
   mergeFrom(
     source: QuantityStockEntity,
-    props?: { costPrice?: number | null; salePrice?: number | null },
+    props?: { purchasePrice?: number | null },
   ): QuantityStockEntity {
     const mostRecentInbound =
       this.lastInboundAt.getTime() >= source.lastInboundAt.getTime()
@@ -150,8 +141,7 @@ export class QuantityStockEntity {
       this.locationId,
       this.companyId,
       this.quantity + source.quantity,
-      props?.costPrice !== undefined ? props.costPrice : (this.costPrice ?? source.costPrice),
-      props?.salePrice !== undefined ? props.salePrice : (this.salePrice ?? source.salePrice),
+      props?.purchasePrice !== undefined ? props.purchasePrice : (this.purchasePrice ?? source.purchasePrice),
       new Date(),
       this.createdAt,
       mostRecentInbound,

@@ -29,7 +29,6 @@ describe('UpdateQuantityStockUseCase', () => {
       'comp-a',
       10,
       12,
-      25,
       olderInbound,
       olderInbound,
       newerInbound,
@@ -41,7 +40,6 @@ describe('UpdateQuantityStockUseCase', () => {
       'comp-b',
       5,
       10,
-      20,
       olderInbound,
       olderInbound,
       olderInbound,
@@ -69,7 +67,6 @@ describe('UpdateQuantityStockUseCase', () => {
           null,
           false,
           5,
-          25,
           false,
           true,
           olderInbound,
@@ -108,12 +105,11 @@ describe('UpdateQuantityStockUseCase', () => {
     );
   });
 
-  it('debe actualizar precios preservando quantity y lastInboundAt', async () => {
-    const res = await useCase.execute('qs-source', { costPrice: 14, salePrice: 29 });
+  it('debe actualizar purchasePrice preservando quantity y lastInboundAt', async () => {
+    const res = await useCase.execute('qs-source', { purchasePrice: 14 });
 
     expect(res.quantity).toBe(10);
-    expect(res.costPrice).toBe(14);
-    expect(res.salePrice).toBe(29);
+    expect(res.purchasePrice).toBe(14);
     expect(res.lastInboundAt).toEqual(newerInbound);
     expect(mockQuantityStockRepo.delete).not.toHaveBeenCalled();
   });
@@ -121,12 +117,12 @@ describe('UpdateQuantityStockUseCase', () => {
   it('debe fusionar atómicamente si al cambiar companyId ya existe la tupla destino, conservando el lastInboundAt más reciente', async () => {
     mockQuantityStockRepo.findByCatalogLocationAndCompany.mockResolvedValue(targetStock);
 
-    const res = await useCase.execute('qs-source', { companyId: 'comp-b', salePrice: 32 });
+    const res = await useCase.execute('qs-source', { companyId: 'comp-b', purchasePrice: 32 });
 
     expect(res.id).toBe('qs-target');
     expect(res.companyId).toBe('comp-b');
     expect(res.quantity).toBe(15);
-    expect(res.salePrice).toBe(32);
+    expect(res.purchasePrice).toBe(32);
     expect(res.lastInboundAt).toEqual(newerInbound);
     expect(mockQuantityStockRepo.delete).toHaveBeenCalledWith('qs-source', { tx: true });
     expect(mockAuditLogPort.record).toHaveBeenCalledWith(
@@ -145,16 +141,15 @@ describe('UpdateQuantityStockUseCase', () => {
         model: 'Aspire',
         categoryId: 'cat-laptop',
         isSerialized: true,
-        basePrice: 2000,
       }),
     );
 
-    await expect(useCase.execute('qs-source', { salePrice: 30 })).rejects.toThrow(BadRequestException);
+    await expect(useCase.execute('qs-source', { purchasePrice: 30 })).rejects.toThrow(BadRequestException);
   });
 
   it('debe rechazar con 400 si el body está vacío o la empresa está inactiva, y 404 si no existe', async () => {
     await expect(useCase.execute('qs-source', {})).rejects.toThrow(BadRequestException);
     await expect(useCase.execute('qs-source', { companyId: 'comp-inactive' })).rejects.toThrow(BadRequestException);
-    await expect(useCase.execute('qs-missing', { salePrice: 10 })).rejects.toThrow(NotFoundException);
+    await expect(useCase.execute('qs-missing', { purchasePrice: 10 })).rejects.toThrow(NotFoundException);
   });
 });

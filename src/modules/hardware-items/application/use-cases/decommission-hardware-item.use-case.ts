@@ -57,7 +57,6 @@ export class DecommissionHardwareItemUseCase {
           existing.companyId,
           -1,
           undefined,
-          undefined,
           tx,
         );
       }
@@ -90,8 +89,7 @@ export class DecommissionHardwareItemUseCase {
       locationId: saved.locationId,
       status: saved.status,
       parentChassisId: saved.parentChassisId,
-      costPrice: saved.costPrice,
-      salePrice: saved.salePrice,
+      purchasePrice: saved.purchasePrice,
       createdAt: saved.createdAt,
       updatedAt: saved.updatedAt,
     };

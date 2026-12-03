@@ -11,7 +11,6 @@ export interface CatalogItemResponseDto {
   screenSize: string | null;
   isSerialized: boolean;
   minStockThreshold: number;
-  basePrice: number;
   isSecondHand: boolean;
   active: boolean;
   createdAt: Date;

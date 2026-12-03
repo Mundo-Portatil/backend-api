@@ -15,8 +15,7 @@ export class HardwareItemEntity {
     public readonly status: ItemStatusType,
     public readonly color: string | null = null,
     public readonly parentChassisId: string | null = null,
-    public readonly costPrice: number | null = null,
-    public readonly salePrice: number | null = null,
+    public readonly purchasePrice: number | null = null,
     public readonly createdAt: Date = new Date(),
     public readonly updatedAt: Date = new Date(),
     public readonly components: HardwareItemEntity[] = [],
@@ -33,8 +32,7 @@ export class HardwareItemEntity {
     color?: string | null;
     status?: ItemStatusType;
     parentChassisId?: string | null;
-    costPrice?: number | null;
-    salePrice?: number | null;
+    purchasePrice?: number | null;
   }): HardwareItemEntity {
     const serial = props.serialNumber.trim().toUpperCase();
     if (!serial) {
@@ -55,8 +53,7 @@ export class HardwareItemEntity {
       props.status ?? 'EN_STOCK',
       color,
       props.parentChassisId ?? null,
-      props.costPrice ?? null,
-      props.salePrice ?? null,
+      props.purchasePrice ?? null,
       now,
       now,
       [],
@@ -81,8 +78,7 @@ export class HardwareItemEntity {
       'DE_BAJA',
       this.color,
       this.parentChassisId,
-      this.costPrice,
-      this.salePrice,
+      this.purchasePrice,
       this.createdAt,
       new Date(),
       this.components,
@@ -98,8 +94,7 @@ export class HardwareItemEntity {
     catalogId?: string;
     companyId?: string;
     color?: string | null;
-    costPrice?: number | null;
-    salePrice?: number | null;
+    purchasePrice?: number | null;
     status?: ItemStatusType;
     parentChassisId?: string | null;
   }): HardwareItemEntity {
@@ -119,8 +114,7 @@ export class HardwareItemEntity {
       props.status !== undefined ? props.status : this.status,
       updatedColor,
       props.parentChassisId !== undefined ? props.parentChassisId : this.parentChassisId,
-      props.costPrice !== undefined ? props.costPrice : this.costPrice,
-      props.salePrice !== undefined ? props.salePrice : this.salePrice,
+      props.purchasePrice !== undefined ? props.purchasePrice : this.purchasePrice,
       this.createdAt,
       new Date(),
       this.components,
@@ -145,8 +139,7 @@ export class HardwareItemEntity {
       'EN_STOCK',
       this.color,
       this.parentChassisId,
-      this.costPrice,
-      this.salePrice,
+      this.purchasePrice,
       this.createdAt,
       new Date(),
       this.components,

@@ -62,7 +62,7 @@ export class GetBatchBarcodeLabelsUseCase {
         : 'N/A';
 
       const locationName = location ? location.name : 'Mundo Portátil';
-      const price = item.salePrice ?? (catalogItem ? catalogItem.basePrice : null);
+      const purchasePrice = item.purchasePrice ?? null;
 
       labels.push({
         hardwareItemId: item.id,
@@ -70,7 +70,7 @@ export class GetBatchBarcodeLabelsUseCase {
         title,
         specsSummary,
         locationName,
-        price,
+        purchasePrice,
         entryDate: item.createdAt,
         color: item.color,
         companyName: item.companyName,

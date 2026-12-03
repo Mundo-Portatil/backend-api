@@ -66,12 +66,6 @@ export class UpdateCatalogItemHttpDto implements UpdateCatalogItemCommandDto {
   @IsOptional()
   minStockThreshold?: number;
 
-  @ApiPropertyOptional({ example: 2500.0, description: 'Precio base referencial' })
-  @IsNumber()
-  @Min(0)
-  @IsOptional()
-  basePrice?: number;
-
   @ApiPropertyOptional({ example: false, description: 'Es de segunda mano' })
   @IsBoolean()
   @IsOptional()

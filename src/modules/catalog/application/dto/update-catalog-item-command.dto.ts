@@ -10,7 +10,6 @@ export interface UpdateCatalogItemCommandDto {
   screenSize?: string;
   isSerialized?: boolean;
   minStockThreshold?: number;
-  basePrice?: number;
   isSecondHand?: boolean;
   active?: boolean;
 }

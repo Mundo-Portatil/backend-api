@@ -91,8 +91,7 @@ export class CreateHardwareItemUseCase {
       }
     }
 
-    const costPrice = dto.costPrice ?? null;
-    const salePrice = dto.salePrice ?? catalogItem.basePrice;
+    const purchasePrice = dto.purchasePrice ?? null;
 
     const entity = HardwareItemEntity.create({
       serialNumber,
@@ -102,8 +101,7 @@ export class CreateHardwareItemUseCase {
       color: dto.color,
       status: dto.status ?? 'EN_STOCK',
       parentChassisId: dto.parentChassisId,
-      costPrice,
-      salePrice,
+      purchasePrice,
     });
 
     const saved = await this.transactionManager.runInTransaction(async (tx) => {
@@ -115,8 +113,7 @@ export class CreateHardwareItemUseCase {
         dto.locationId,
         dto.companyId,
         1,
-        costPrice ?? undefined,
-        salePrice,
+        purchasePrice ?? undefined,
         tx,
       );
 
@@ -152,8 +149,7 @@ export class CreateHardwareItemUseCase {
       locationId: saved.locationId,
       status: saved.status,
       parentChassisId: saved.parentChassisId,
-      costPrice: saved.costPrice,
-      salePrice: saved.salePrice,
+      purchasePrice: saved.purchasePrice,
       createdAt: saved.createdAt,
       updatedAt: saved.updatedAt,
     };

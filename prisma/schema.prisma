@@ -154,7 +154,6 @@ model ProductCatalog {
 
   isSerialized         Boolean                    @default(true) // true = Con N/S Único. false = Control Cuantitativo.
   minStockThreshold    Int                        @default(2)
-  basePrice            Decimal                    @db.Decimal(10, 2)
   isSecondHand         Boolean                    @default(false)
   active               Boolean                    @default(true)
   createdAt            DateTime                   @default(now())
@@ -185,8 +184,7 @@ model HardwareItem {
   parentChassis   HardwareItem?  @relation("LaptopComponents", fields: [parentChassisId], references: [id])
   components      HardwareItem[] @relation("LaptopComponents")
 
-  costPrice       Decimal?       @db.Decimal(10, 2)
-  salePrice       Decimal?       @db.Decimal(10, 2)
+  purchasePrice   Decimal?       @db.Decimal(10, 2)
   
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
@@ -214,8 +212,7 @@ model QuantityStock {
   locationId    String
   companyId     String
   quantity      Int            @default(0) // Control de unidades físicas
-  costPrice     Decimal?       @db.Decimal(10, 2)
-  salePrice     Decimal?       @db.Decimal(10, 2)
+  purchasePrice Decimal?       @db.Decimal(10, 2)
   createdAt     DateTime       @default(now())
   lastInboundAt DateTime       @default(now())
   updatedAt     DateTime       @updatedAt

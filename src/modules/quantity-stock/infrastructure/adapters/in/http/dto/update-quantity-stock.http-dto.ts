@@ -12,24 +12,13 @@ export class UpdateQuantityStockHttpDto implements UpdateQuantityStockCommandDto
   companyId?: string;
 
   @ApiPropertyOptional({
-    example: 15.5,
+    example: 25.5,
     nullable: true,
-    description: 'Costo unitario actualizado (enviar null para limpiar)',
+    description: 'Precio único de compra actualizado (enviar null para limpiar)',
   })
   @ValidateIf((_, value) => value !== null)
   @IsNumber()
   @Min(0)
   @IsOptional()
-  costPrice?: number | null;
-
-  @ApiPropertyOptional({
-    example: 30.0,
-    nullable: true,
-    description: 'Precio de venta actualizado (enviar null para limpiar)',
-  })
-  @ValidateIf((_, value) => value !== null)
-  @IsNumber()
-  @Min(0)
-  @IsOptional()
-  salePrice?: number | null;
+  purchasePrice?: number | null;
 }

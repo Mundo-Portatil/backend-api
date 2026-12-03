@@ -72,7 +72,7 @@ export class QuantityStockController {
   @Patch(':id')
   @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN)
   @ApiOperation({
-    summary: 'Editar empresa facturadora o precios de un registro de stock cuantitativo con fusión atómica si colisiona (ADMIN o ENCARGADO_ALMACEN)',
+    summary: 'Editar empresa facturadora o precio de compra de un registro de stock cuantitativo con fusión atómica si colisiona (ADMIN o ENCARGADO_ALMACEN)',
   })
   @ApiResponse({ status: 200, description: 'Registro actualizado o fusionado exitosamente' })
   @ApiResponse({ status: 400, description: 'Producto serializado o empresa inactiva' })

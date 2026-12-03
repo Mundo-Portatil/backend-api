@@ -7,7 +7,6 @@ export interface CreateHardwareItemCommandDto {
   companyId: string;
   color?: string;
   parentChassisId?: string;
-  costPrice?: number;
-  salePrice?: number;
+  purchasePrice?: number | null;
   status?: ItemStatusType;
 }

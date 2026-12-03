@@ -24,8 +24,7 @@ export interface UpdateHardwareItemCommandDto {
   serialNumber?: string;
   companyId?: string;
   locationId?: string;
-  costPrice?: number | null;
-  salePrice?: number | null;
+  purchasePrice?: number | null;
   status?: ItemStatusType;
   color?: string | null;
 }
@@ -120,7 +119,6 @@ export class UpdateHardwareItemUseCase {
             oldCompanyId,
             -1,
             undefined,
-            undefined,
             tx,
           );
         }
@@ -132,8 +130,7 @@ export class UpdateHardwareItemUseCase {
           newLocationId,
           newCompanyId,
           1,
-          updatedEntity.costPrice ?? undefined,
-          updatedEntity.salePrice ?? undefined,
+          updatedEntity.purchasePrice ?? undefined,
           tx,
         );
       };
@@ -188,8 +185,7 @@ export class UpdateHardwareItemUseCase {
       locationId: saved.locationId,
       status: saved.status,
       parentChassisId: saved.parentChassisId,
-      costPrice: saved.costPrice,
-      salePrice: saved.salePrice,
+      purchasePrice: saved.purchasePrice,
       createdAt: saved.createdAt,
       updatedAt: saved.updatedAt,
     };

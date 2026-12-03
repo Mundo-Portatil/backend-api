@@ -14,8 +14,7 @@ export interface HardwareItemResponseDto {
   locationName?: string;
   status: ItemStatusType;
   parentChassisId: string | null;
-  costPrice: number | null;
-  salePrice: number | null;
+  purchasePrice: number | null;
   isSecondHand?: boolean;
   createdAt: Date;
   updatedAt: Date;

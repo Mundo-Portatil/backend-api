@@ -7,6 +7,6 @@ export interface AvailableSerialResponseDto {
   companyRuc?: string | null;
   catalogId: string;
   locationId: string;
-  salePrice: number | null;
+  purchasePrice: number | null;
   createdAt: Date;
 }

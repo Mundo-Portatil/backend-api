@@ -4,7 +4,7 @@ export interface ModelBarcodeLabelResponseDto {
   title: string;
   specsSummary: string;
   locationName: string;
-  price: number | null;
+  purchasePrice: number | null;
   copyNumber: number;
   totalCopies: number;
   entryDate: Date;

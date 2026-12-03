@@ -59,13 +59,14 @@ export class InboundQuantityStockUseCase {
       throw new BadRequestException(`La empresa "${company.name}" se encuentra inactiva`);
     }
 
+    const resolvedPurchasePrice = dto.purchasePrice ?? undefined;
+
     const saved = await this.quantityStockRepository.upsert(
       dto.catalogId,
       dto.locationId,
       dto.companyId,
       dto.quantity,
-      dto.costPrice,
-      dto.salePrice ?? catalogItem.basePrice,
+      resolvedPurchasePrice,
       undefined,
       { markInbound: true },
     );
@@ -84,8 +85,7 @@ export class InboundQuantityStockUseCase {
         companyRuc: company.ruc,
         inboundQuantity: dto.quantity,
         totalResultingQuantity: saved.quantity,
-        costPrice: dto.costPrice,
-        salePrice: dto.salePrice ?? catalogItem.basePrice,
+        purchasePrice: resolvedPurchasePrice ?? null,
       },
       ipAddress,
     });
@@ -103,8 +103,7 @@ export class InboundQuantityStockUseCase {
       companyName: company.name,
       companyRuc: company.ruc,
       quantity: saved.quantity,
-      costPrice: saved.costPrice,
-      salePrice: saved.salePrice,
+      purchasePrice: saved.purchasePrice,
       minStockThreshold: catalogItem.minStockThreshold,
       isLowStock: saved.quantity <= catalogItem.minStockThreshold,
       createdAt: saved.createdAt,

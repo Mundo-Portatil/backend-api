@@ -16,7 +16,6 @@ export class CatalogMapper {
       raw.screenSize,
       raw.isSerialized,
       raw.minStockThreshold,
-      Number(raw.basePrice),
       raw.isSecondHand,
       raw.active,
       raw.createdAt,
@@ -35,7 +34,6 @@ export class CatalogMapper {
     screenSize: string | null;
     isSerialized: boolean;
     minStockThreshold: number;
-    basePrice: number;
     isSecondHand: boolean;
     active: boolean;
   } {
@@ -51,7 +49,6 @@ export class CatalogMapper {
       screenSize: entity.screenSize,
       isSerialized: entity.isSerialized,
       minStockThreshold: entity.minStockThreshold,
-      basePrice: entity.basePrice,
       isSecondHand: entity.isSecondHand,
       active: entity.active,
     };

@@ -32,7 +32,6 @@ describe('AdjustQuantityStockUseCase', () => {
           categoryId: 'cat-1',
           isSerialized: false,
           minStockThreshold: 2,
-          basePrice: 80,
           isSecondHand: false,
           active: true,
         }),
@@ -80,7 +79,6 @@ describe('AdjustQuantityStockUseCase', () => {
       'comp-1',
       10,
       50,
-      80,
       new Date(),
     );
     mockQuantityStockRepository.findByCatalogLocationAndCompany.mockResolvedValue(existingStock);

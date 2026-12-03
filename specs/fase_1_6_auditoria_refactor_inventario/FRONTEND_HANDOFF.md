@@ -182,3 +182,25 @@ Los siguientes elementos corresponden a flujos descartados del negocio (aprobaci
    - Remover `SEGUNDA_MANO_PENDIENTE` de los diccionarios UI y tipo `ItemStatus` en `hardwareModels.ts`, `CatalogUnitsPanel.tsx`, `CatalogPage.tsx`, `InventoryLabelsPage.tsx`, `InventoryPage.tsx`.
 4. **Confirmación de `ProductCatalog.isSecondHand`:**
    - Actualmente `CatalogForm.tsx`, `CatalogDetailPanel.tsx`, `MerchandiseInboundPage.tsx` y `TransferLinesList.tsx` usan `isSecondHand` como etiqueta de condición (*Nuevo* vs. *Segunda mano*). Confirmar con producto si se conserva como campo descriptivo simple del catálogo o si también se retira en Fase 1.6b.
+
+---
+
+## 6. Cambio 5 — Unificación Limpia a Precio Único de Compra (`purchasePrice`)
+
+### Resumen de Cambio en Backend
+- Se eliminaron **por completo** `basePrice` (de `ProductCatalog`), `costPrice` y `salePrice` (de `HardwareItem` y `QuantityStock`), y `price` (de las respuestas de etiquetas térmicas), sin alias temporales.
+- Todo el inventario opera únicamente con `purchasePrice: number | null` (**Precio de compra**).
+- **Endpoints afectados:**
+  - `POST /catalog`, `PATCH /catalog/:id`, `GET /catalog`, `GET /catalog/:id`: ya **no** aceptan ni devuelven `basePrice` (`ValidationPipe` con `forbidNonWhitelisted: true` rechazará `basePrice` con `400 Bad Request`).
+  - `POST /inventory/inbound`, `POST /hardware-items`, `PATCH /hardware-items/:id`, `GET /hardware-items`, `GET /hardware-items/:id`, `GET /hardware-items/available-serials`, `GET /hardware-items/scan/:code`, `POST /quantity-stock/inbound`, `PATCH /quantity-stock/:id`, `GET /quantity-stock`: aceptan y devuelven únicamente `purchasePrice: number | null`.
+  - Etiquetas térmicas (`GET /hardware-items/:id/barcode-label`, `POST /hardware-items/barcode-labels/batch`, `POST /inventory/barcode-labels/by-model`): ahora devuelven `purchasePrice: number | null` en lugar de `price`.
+
+### Instrucciones Exactas para Frontend
+1. **Catálogo Maestro (`CatalogForm.tsx`, `catalogModels.ts`, `catalogService.ts`, `CatalogPage.tsx`, `CatalogDetailPanel.tsx`):**
+   - Eliminar el campo `basePrice` de los tipos (`CatalogItem`, `CreateCatalogInput`, `UpdateCatalogInput`), de `UPDATE_FIELDS`, del formulario `CatalogForm.tsx` y de las tablas/fichas del catálogo.
+2. **Ingreso y Stock (`MerchandiseInboundPage.tsx`, `hardwareItemService.ts`, `quantityStockService.ts`, `QuantityStockPage.tsx`, `CatalogUnitsPanel.tsx`, `hardwareModels.ts`, `quantityModels.ts`):**
+   - Reemplazar los inputs, columnas y propiedades `costPrice` y `salePrice` por un único campo **"Precio de compra"** (`purchasePrice?: number | null`).
+   - En `UpdateHardwareItemInput` (`PATCH /hardware-items/:id`) y `UpdateQuantityStockInput` (`PATCH /quantity-stock/:id`), enviar únicamente `purchasePrice` (no enviar `costPrice` ni `salePrice`).
+3. **Etiquetas Térmicas (`barcodeLabelModels.ts`, `InventoryLabelsPage.tsx`, `BarcodeLabelsPanel.tsx`, `labelPdfService.ts`):**
+   - Actualizar `BarcodeLabel` y `ModelBarcodeLabel` reemplazando `price: number | null` por `purchasePrice: number | null`.
+   - Pasar `label.purchasePrice` al generador de PDF/SVG (`labelPdfService.ts`) y vista previa.

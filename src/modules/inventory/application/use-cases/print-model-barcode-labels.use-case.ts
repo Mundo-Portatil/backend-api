@@ -61,7 +61,7 @@ export class PrintModelBarcodeLabelsUseCase {
     }
 
     let entryDate: Date = catalogItem.createdAt;
-    let resolvedPrice: number | null = catalogItem.basePrice;
+    let resolvedPurchasePrice: number | null = null;
     let resolvedCompanyId: string | null = null;
     let resolvedCompanyName: string | null = null;
     let resolvedCompanyRuc: string | null = null;
@@ -82,8 +82,8 @@ export class PrintModelBarcodeLabelsUseCase {
       );
       if (stock) {
         entryDate = stock.lastInboundAt;
-        if (stock.salePrice !== null) {
-          resolvedPrice = stock.salePrice;
+        if (stock.purchasePrice !== null) {
+          resolvedPurchasePrice = stock.purchasePrice;
         }
       }
     } else {
@@ -96,8 +96,8 @@ export class PrintModelBarcodeLabelsUseCase {
         resolvedCompanyId = latest.companyId;
         resolvedCompanyName = latest.companyName;
         resolvedCompanyRuc = latest.companyRuc;
-        if (latest.stock.salePrice !== null) {
-          resolvedPrice = latest.stock.salePrice;
+        if (latest.stock.purchasePrice !== null) {
+          resolvedPurchasePrice = latest.stock.purchasePrice;
         }
       }
     }
@@ -122,7 +122,7 @@ export class PrintModelBarcodeLabelsUseCase {
         title,
         specsSummary,
         locationName,
-        price: resolvedPrice,
+        purchasePrice: resolvedPurchasePrice,
         copyNumber: i,
         totalCopies: dto.copies,
         entryDate,

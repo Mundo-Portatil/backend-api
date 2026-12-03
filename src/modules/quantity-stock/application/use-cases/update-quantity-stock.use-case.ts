@@ -44,11 +44,10 @@ export class UpdateQuantityStockUseCase {
   ): Promise<QuantityStockResponseDto> {
     if (
       dto.companyId === undefined &&
-      dto.costPrice === undefined &&
-      dto.salePrice === undefined
+      dto.purchasePrice === undefined
     ) {
       throw new BadRequestException(
-        'At least one field (companyId, costPrice, salePrice) must be provided',
+        'At least one field (companyId, purchasePrice) must be provided',
       );
     }
 
@@ -89,8 +88,7 @@ export class UpdateQuantityStockUseCase {
 
         if (targetRecord) {
           const mergedEntity = targetRecord.mergeFrom(existing, {
-            costPrice: dto.costPrice,
-            salePrice: dto.salePrice,
+            purchasePrice: dto.purchasePrice,
           });
           const updatedTarget = await this.quantityStockRepository.update(mergedEntity, tx);
           await this.quantityStockRepository.delete(existing.id, tx);
@@ -100,8 +98,7 @@ export class UpdateQuantityStockUseCase {
 
       const updatedEntity = existing.updateDetails({
         companyId: targetCompanyId,
-        costPrice: dto.costPrice,
-        salePrice: dto.salePrice,
+        purchasePrice: dto.purchasePrice,
       });
       const updated = await this.quantityStockRepository.update(updatedEntity, tx);
       return { saved: updated, merged: false };
@@ -122,10 +119,8 @@ export class UpdateQuantityStockUseCase {
         newCompanyId: saved.companyId,
         companyName: company.name,
         companyRuc: company.ruc,
-        previousCostPrice: existing.costPrice,
-        newCostPrice: saved.costPrice,
-        previousSalePrice: existing.salePrice,
-        newSalePrice: saved.salePrice,
+        previousPurchasePrice: existing.purchasePrice,
+        newPurchasePrice: saved.purchasePrice,
       },
       ipAddress,
     });
@@ -143,8 +138,7 @@ export class UpdateQuantityStockUseCase {
       companyName: company.name,
       companyRuc: company.ruc,
       quantity: saved.quantity,
-      costPrice: saved.costPrice,
-      salePrice: saved.salePrice,
+      purchasePrice: saved.purchasePrice,
       minStockThreshold: catalogItem.minStockThreshold,
       isLowStock: saved.quantity <= catalogItem.minStockThreshold,
       createdAt: saved.createdAt,

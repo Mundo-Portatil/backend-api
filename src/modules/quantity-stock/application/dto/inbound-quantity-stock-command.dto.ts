@@ -3,6 +3,5 @@ export interface InboundQuantityStockCommandDto {
   locationId: string;
   companyId: string;
   quantity: number;
-  costPrice?: number;
-  salePrice?: number;
+  purchasePrice?: number | null;
 }

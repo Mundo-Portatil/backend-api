@@ -11,6 +11,7 @@ import {
   IsString,
   IsUUID,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import type {
@@ -98,21 +99,14 @@ export class UnifiedInboundItemHttpDto implements UnifiedInboundItemCommandDto {
 
   @ApiPropertyOptional({
     example: 1800.0,
-    description: 'Costo unitario de compra en PEN (opcional)',
+    nullable: true,
+    description: 'Precio único de compra en PEN (opcional)',
   })
+  @ValidateIf((_, value) => value !== null)
   @IsNumber()
   @Min(0)
   @IsOptional()
-  costPrice?: number;
-
-  @ApiPropertyOptional({
-    example: 2450.0,
-    description: 'Precio de venta al público en PEN (opcional, si se omite usa el del catálogo)',
-  })
-  @IsNumber()
-  @Min(0)
-  @IsOptional()
-  salePrice?: number;
+  purchasePrice?: number | null;
 }
 
 export class UnifiedInboundHttpDto implements UnifiedInboundCommandDto {

@@ -24,8 +24,7 @@ export class HardwareItemMapper {
       raw.status as ItemStatusType,
       raw.color,
       raw.parentChassisId,
-      raw.costPrice ? Number(raw.costPrice) : null,
-      raw.salePrice ? Number(raw.salePrice) : null,
+      raw.purchasePrice !== null && raw.purchasePrice !== undefined ? Number(raw.purchasePrice) : null,
       raw.createdAt,
       raw.updatedAt,
       components,
@@ -43,8 +42,7 @@ export class HardwareItemMapper {
     color: string | null;
     status: ItemStatus;
     parentChassisId: string | null;
-    costPrice: number | null;
-    salePrice: number | null;
+    purchasePrice: number | null;
   } {
     return {
       serialNumber: entity.serialNumber,
@@ -54,8 +52,7 @@ export class HardwareItemMapper {
       color: entity.color,
       status: entity.status as ItemStatus,
       parentChassisId: entity.parentChassisId,
-      costPrice: entity.costPrice,
-      salePrice: entity.salePrice,
+      purchasePrice: entity.purchasePrice,
     };
   }
 }

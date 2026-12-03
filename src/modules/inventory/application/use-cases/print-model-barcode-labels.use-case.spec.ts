@@ -24,7 +24,6 @@ describe('PrintModelBarcodeLabelsUseCase', () => {
     null,
     false,
     5,
-    30,
     false,
     true,
     catalogCreatedAt,
@@ -74,7 +73,6 @@ describe('PrintModelBarcodeLabelsUseCase', () => {
       'loc-central',
       'comp-a',
       20,
-      15,
       35,
       updatedAt,
       catalogCreatedAt,
@@ -92,7 +90,7 @@ describe('PrintModelBarcodeLabelsUseCase', () => {
     expect(labels[0]).toEqual(
       expect.objectContaining({
         entryDate: lastInboundAt,
-        price: 35,
+        purchasePrice: 35,
         companyId: 'comp-a',
         companyName: 'Mundo Portátil S.A.C.',
         companyRuc: '20601234567',
@@ -107,7 +105,6 @@ describe('PrintModelBarcodeLabelsUseCase', () => {
       'loc-central',
       'comp-a',
       10,
-      12,
       28,
       updatedAt,
       catalogCreatedAt,
@@ -123,14 +120,14 @@ describe('PrintModelBarcodeLabelsUseCase', () => {
     const labels = await useCase.execute({ catalogId: 'cat-1', copies: 1 });
 
     expect(labels[0].entryDate).toEqual(lastInboundAt);
-    expect(labels[0].price).toBe(28);
+    expect(labels[0].purchasePrice).toBe(28);
   });
 
   it('debe hacer fallback a ProductCatalog.createdAt si no hay registros en QuantityStock', async () => {
     const labels = await useCase.execute({ catalogId: 'cat-1', copies: 1 });
 
     expect(labels[0].entryDate).toEqual(catalogCreatedAt);
-    expect(labels[0].price).toBe(30);
+    expect(labels[0].purchasePrice).toBeNull();
   });
 
   it('debe lanzar 404 si se pasa un companyId inexistente', async () => {

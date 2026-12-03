@@ -25,7 +25,6 @@ describe('UpdateCatalogItemUseCase', () => {
       null,
       true,
       2,
-      2350,
       false,
       true,
       new Date(),
@@ -54,10 +53,10 @@ describe('UpdateCatalogItemUseCase', () => {
   });
 
   it('debe actualizar el SKU normalizado a mayúsculas si no colisiona', async () => {
-    const result = await useCase.execute('cat-item-1', { sku: '  nb-acer-v2 ', basePrice: 2500 });
+    const result = await useCase.execute('cat-item-1', { sku: '  nb-acer-v2 ', minStockThreshold: 4 });
 
     expect(result.sku).toBe('NB-ACER-V2');
-    expect(result.basePrice).toBe(2500);
+    expect(result.minStockThreshold).toBe(4);
     expect(mockCatalogRepository.update).toHaveBeenCalled();
   });
 
@@ -85,6 +84,6 @@ describe('UpdateCatalogItemUseCase', () => {
   });
 
   it('debe lanzar 404 si el producto no existe', async () => {
-    await expect(useCase.execute('missing-id', { basePrice: 100 })).rejects.toThrow(NotFoundException);
+    await expect(useCase.execute('missing-id', { minStockThreshold: 3 })).rejects.toThrow(NotFoundException);
   });
 });

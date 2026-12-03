@@ -751,7 +751,7 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
 #### 1. Registrar Producto Maestro
 - **Ruta:** `POST /catalog`
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
-- **Descripción:** Ficha técnica maestra de producto. La identidad del producto se define por `brand`, `model` y especificaciones técnicas (el campo `name` ha sido eliminado). Si el `sku` se omite, el sistema auto-genera un identificador único con prefijo `MP-CAT-XXXXXX`. Valida que `categoryId` exista y esté activa, y que el `sku` sea único. Emite `CREATE_CATALOG_ITEM` en bitácora.
+- **Descripción:** Ficha técnica maestra de producto. La identidad del producto se define por `brand`, `model` y especificaciones técnicas (el campo `name` y `basePrice` han sido eliminados; el precio de compra se registra por lote/unidad en el ingreso o edición de stock). Si el `sku` se omite, el sistema auto-genera un identificador único con prefijo `MP-CAT-XXXXXX`. Valida que `categoryId` exista y esté activa, y que el `sku` sea único. Emite `CREATE_CATALOG_ITEM` en bitácora.
 - **Cuerpo de la Petición (`application/json`):**
   ```json
   {
@@ -766,7 +766,6 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
     "screenSize": "15.6\" FHD IPS",
     "isSerialized": true,
     "minStockThreshold": 2,
-    "basePrice": 2350.00,
     "isSecondHand": false,
     "active": true
   }
@@ -786,7 +785,6 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
     "screenSize": "15.6\" FHD IPS",
     "isSerialized": true,
     "minStockThreshold": 2,
-    "basePrice": 2350,
     "isSecondHand": false,
     "active": true,
     "createdAt": "2026-11-14T21:10:00.000Z"
@@ -824,7 +822,6 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
         "screenSize": "15.6\" FHD IPS",
         "isSerialized": true,
         "minStockThreshold": 2,
-        "basePrice": 2350,
         "isSecondHand": false,
         "active": true,
         "createdAt": "2026-11-14T21:10:00.000Z",
@@ -852,7 +849,6 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
       "brand": "Acer",
       "model": "A515-56",
       "categoryId": "77e45678-e89b-12d3-a456-426614174000",
-      "basePrice": 2350,
       "isSerialized": true,
       "active": true
     },
@@ -903,7 +899,6 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
   ```json
   {
     "sku": "NB-ACER-A515-56-V2",
-    "basePrice": 2400.00,
     "minStockThreshold": 3,
     "active": true
   }
@@ -957,7 +952,7 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
       "title": "Acer A515-56",
       "specsSummary": "Intel Core i5-1135G7 | 16GB DDR4 | 512GB NVMe SSD | Intel Iris Xe",
       "locationName": "Almacén Central",
-      "price": 2400,
+      "purchasePrice": 2400,
       "entryDate": "2026-11-14T21:15:00.000Z",
       "color": "Plata",
       "companyName": "Mundo Portátil S.A.C.",
@@ -969,7 +964,7 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
 #### 3. Alta Individual de Hardware *(Nota: `POST /hardware-items/approve-used` fue retirado en Fase 1.6)*
 - **Ruta:** `POST /hardware-items`
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
-- **Descripción:** Registra una unidad física individual serializada, asignando obligatoriamente su empresa propietaria (`companyId`), color opcional (`color`), sincronizando e incrementando en 1 el saldo correspondiente en `QuantityStock`.
+- **Descripción:** Registra una unidad física individual serializada, asignando obligatoriamente su empresa propietaria (`companyId`), color opcional (`color`), precio único de compra (`purchasePrice`), sincronizando e incrementando en 1 el saldo correspondiente en `QuantityStock`.
 - **Cuerpo de la Petición (`application/json`):**
   ```json
   {
@@ -978,8 +973,7 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
     "companyId": "10bd5ae0-ad2f-449a-93e3-69bd3f012724",
     "serialNumber": "SN-OPTIONAL-001",
     "color": "Negro",
-    "costPrice": 1900.00,
-    "salePrice": 2350.00
+    "purchasePrice": 1900.00
   }
   ```
 
@@ -1023,7 +1017,7 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
       "companyRuc": "20601234567",
       "catalogId": "99e45678-e89b-12d3-a456-426614174002",
       "locationId": "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
-      "salePrice": 2400.00,
+      "purchasePrice": 2400.00,
       "createdAt": "2026-11-14T21:15:00.000Z"
     },
     {
@@ -1035,7 +1029,7 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
       "companyRuc": "20601234567",
       "catalogId": "99e45678-e89b-12d3-a456-426614174002",
       "locationId": "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
-      "salePrice": 2400.00,
+      "purchasePrice": 2400.00,
       "createdAt": "2026-11-14T21:15:00.000Z"
     }
   ]
@@ -1082,23 +1076,22 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
   }
   ```
 
-#### 12. Actualizar Serie, Color, Empresa, Precios, Ubicación o Estado
+#### 12. Actualizar Serie, Color, Empresa, Precio de Compra, Ubicación o Estado
 - **Ruta:** `PATCH /hardware-items/:id`
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
-- **Descripción:** Actualiza los atributos operativos y comerciales de la unidad serializada (`serialNumber`, `color`, `companyId`, `costPrice`, `salePrice`, `locationId`, `status`). Si modifica `companyId`, `locationId` o su pertenencia al estado `EN_STOCK`, sincroniza atómicamente `QuantityStock` (`-1` en la combinación anterior, `+1` en la nueva) sin alterar `lastInboundAt`.
+- **Descripción:** Actualiza los atributos operativos y comerciales de la unidad serializada (`serialNumber`, `color`, `companyId`, `purchasePrice`, `locationId`, `status`). Si modifica `companyId`, `locationId` o su pertenencia al estado `EN_STOCK`, sincroniza atómicamente `QuantityStock` (`-1` en la combinación anterior, `+1` en la nueva) sin alterar `lastInboundAt`.
 - **Cuerpo de la Petición (`application/json`):**
   ```json
   {
     "serialNumber": "SN-ACER-99881-FIX",
     "color": "Plata",
     "companyId": "10bd5ae0-ad2f-449a-93e3-69bd3f012724",
-    "costPrice": 1850.00,
-    "salePrice": 2450.00,
+    "purchasePrice": 1850.00,
     "locationId": "b2c3d4e5-f6a7-8b9c-0d1e-2f3a4b5c6d7e",
     "status": "EN_STOCK"
   }
   ```
-- **Respuesta Exitosa (`200 OK`):** Objeto `HardwareItem` actualizado incluyendo `color`, `companyId`, `companyName` y `companyRuc`.
+- **Respuesta Exitosa (`200 OK`):** Objeto `HardwareItem` actualizado incluyendo `purchasePrice`, `color`, `companyId`, `companyName` y `companyRuc`.
 - **Códigos de Error:**
   - `400 Bad Request`: Empresa o ubicación inactiva, o número de serie vacío.
   - `404 Not Found`: Hardware o empresa no encontrados.
@@ -1119,8 +1112,7 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
     "locationId": "b2c3d4e5-f6a7-8b9c-0d1e-2f3a4b5c6d7e",
     "companyId": "10bd5ae0-ad2f-449a-93e3-69bd3f012724",
     "quantity": 25,
-    "costPrice": 12.50,
-    "salePrice": 25.00
+    "purchasePrice": 12.50
   }
   ```
 - **Respuesta Exitosa (`201 Created`):**
@@ -1137,8 +1129,7 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
     "companyName": "Mundo Portátil S.A.C.",
     "companyRuc": "20601234567",
     "quantity": 25,
-    "costPrice": 12.5,
-    "salePrice": 25,
+    "purchasePrice": 12.5,
     "minStockThreshold": 5,
     "isLowStock": false,
     "isSerialized": false,
@@ -1166,17 +1157,16 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
   ```
 - **Respuesta Exitosa (`200 OK`):** Stock ajustado con nuevo saldo reflejado.
 
-#### 3. Editar Precios o Reasignar Empresa de Stock Cuantitativo
+#### 3. Editar Precio de Compra o Reasignar Empresa de Stock Cuantitativo
 - **Ruta:** `PATCH /quantity-stock/:id`
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
-- **Descripción:** Actualiza `costPrice`, `salePrice` o reasigna `companyId` de una línea de inventario por cantidad (sin alterar conteo físico ni actualizar `lastInboundAt`). Si al cambiar `companyId` ya existe otro registro para `(catalogId, locationId, newCompanyId)`, fusiona atómicamente ambas filas sumando `quantity`, conservando el `lastInboundAt` más reciente y eliminando la fila origen. Rechaza con `400 Bad Request` si el catálogo es serializado (`isSerialized === true`).
+- **Descripción:** Actualiza `purchasePrice` o reasigna `companyId` de una línea de inventario por cantidad (sin alterar conteo físico ni actualizar `lastInboundAt`). Si al cambiar `companyId` ya existe otro registro para `(catalogId, locationId, newCompanyId)`, fusiona atómicamente ambas filas sumando `quantity`, conservando el `lastInboundAt` más reciente y eliminando la fila origen. Rechaza con `400 Bad Request` si el catálogo es serializado (`isSerialized === true`).
 - **Parámetros de Ruta:** `:id` (UUIDv4 obligatorio).
 - **Cuerpo de la Petición (`application/json`):**
   ```json
   {
     "companyId": "10bd5ae0-ad2f-449a-93e3-69bd3f012724",
-    "costPrice": 14.00,
-    "salePrice": 28.00
+    "purchasePrice": 14.00
   }
   ```
 - **Respuesta Exitosa (`200 OK`):** Registro actualizado o resultante de la fusión con `createdAt`, `lastInboundAt` y `updatedAt`.
@@ -1211,8 +1201,7 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
         "companyName": "Mundo Portátil S.A.C.",
         "companyRuc": "20601234567",
         "quantity": 2,
-        "costPrice": 12.5,
-        "salePrice": 25,
+        "purchasePrice": 12.5,
         "minStockThreshold": 5,
         "isLowStock": true,
         "isSerialized": false,
@@ -1259,16 +1248,14 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
             "companyId": "10bd5ae0-ad2f-449a-93e3-69bd3f012724"
           }
         ],
-        "costPrice": 1800.00,
-        "salePrice": 2350.00
+        "purchasePrice": 1800.00
       },
       {
         "catalogId": "55e45678-e89b-12d3-a456-426614174005",
         "quantity": 20,
         "hasSerialNumbers": false,
         "companyId": "10bd5ae0-ad2f-449a-93e3-69bd3f012724",
-        "costPrice": 15.00,
-        "salePrice": 30.00
+        "purchasePrice": 15.00
       }
     ],
     "notes": "Ingreso importación Lote Noviembre 2026 con empresa asignada"
@@ -1334,7 +1321,7 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
       "title": "Logitech M170",
       "specsSummary": "N/A",
       "locationName": "Almacén Central",
-      "price": 25.00,
+      "purchasePrice": 25.00,
       "copyNumber": 1,
       "totalCopies": 5,
       "entryDate": "2026-11-14T21:40:00.000Z",
@@ -1348,7 +1335,7 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
       "title": "Logitech M170",
       "specsSummary": "N/A",
       "locationName": "Almacén Central",
-      "price": 25.00,
+      "purchasePrice": 25.00,
       "copyNumber": 2,
       "totalCopies": 5,
       "entryDate": "2026-11-14T21:40:00.000Z",

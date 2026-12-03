@@ -54,8 +54,7 @@ export interface QuantityStockRepositoryPort {
     locationId: string,
     companyId: string,
     incrementBy: number,
-    costPrice?: number,
-    salePrice?: number,
+    purchasePrice?: number | null,
     tx?: unknown,
     options?: QuantityStockUpsertOptions,
   ): Promise<QuantityStockEntity>;

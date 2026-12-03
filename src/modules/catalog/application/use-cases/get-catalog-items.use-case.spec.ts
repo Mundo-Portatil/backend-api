@@ -27,7 +27,6 @@ describe('GetCatalogItemsUseCase', () => {
       '15.6"',
       true,
       2,
-      2350,
       false,
       true,
       new Date('2026-11-14T21:10:00.000Z'),

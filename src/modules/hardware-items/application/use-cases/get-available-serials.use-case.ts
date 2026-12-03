@@ -66,7 +66,7 @@ export class GetAvailableSerialsUseCase {
       companyRuc: item.companyRuc,
       catalogId: item.catalogId,
       locationId: item.locationId,
-      salePrice: item.salePrice,
+      purchasePrice: item.purchasePrice,
       createdAt: item.createdAt,
     }));
   }

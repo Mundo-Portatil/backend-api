@@ -19,7 +19,6 @@ describe('InboundQuantityStockUseCase', () => {
           'comp-1',
           25,
           12.5,
-          25,
           lastInboundAt,
           createdAt,
           lastInboundAt,
@@ -28,7 +27,7 @@ describe('InboundQuantityStockUseCase', () => {
     };
     const mockCatalogRepo: any = {
       findById: jest.fn().mockResolvedValue(
-        new CatalogItemEntity('cat-1', 'LOG-M170', 'Logitech', 'M170', 'c1', null, null, null, null, null, false, 5, 25, false, true, createdAt),
+        new CatalogItemEntity('cat-1', 'LOG-M170', 'Logitech', 'M170', 'c1', null, null, null, null, null, false, 5, false, true, createdAt),
       ),
     };
     const mockLocationRepo: any = {
@@ -54,8 +53,7 @@ describe('InboundQuantityStockUseCase', () => {
       locationId: 'loc-1',
       companyId: 'comp-1',
       quantity: 10,
-      costPrice: 12.5,
-      salePrice: 25,
+      purchasePrice: 12.5,
     });
 
     expect(mockQuantityStockRepo.upsert).toHaveBeenCalledWith(
@@ -64,7 +62,6 @@ describe('InboundQuantityStockUseCase', () => {
       'comp-1',
       10,
       12.5,
-      25,
       undefined,
       { markInbound: true },
     );

@@ -197,8 +197,7 @@ export class PrismaQuantityStockRepository implements QuantityStockRepositoryPor
     locationId: string,
     companyId: string,
     incrementBy: number,
-    costPrice?: number,
-    salePrice?: number,
+    purchasePrice?: number | null,
     tx?: unknown,
     options?: QuantityStockUpsertOptions,
   ): Promise<QuantityStockEntity> {
@@ -217,14 +216,12 @@ export class PrismaQuantityStockRepository implements QuantityStockRepositoryPor
         locationId,
         companyId,
         quantity: incrementBy,
-        costPrice: costPrice !== undefined ? costPrice : null,
-        salePrice: salePrice !== undefined ? salePrice : null,
+        purchasePrice: purchasePrice !== undefined ? purchasePrice : null,
         lastInboundAt: options?.initialLastInboundAt ?? now,
       },
       update: {
         quantity: { increment: incrementBy },
-        costPrice: costPrice !== undefined ? costPrice : undefined,
-        salePrice: salePrice !== undefined ? salePrice : undefined,
+        purchasePrice: purchasePrice !== undefined ? purchasePrice : undefined,
         ...(options?.markInbound ? { lastInboundAt: now } : {}),
       },
     });

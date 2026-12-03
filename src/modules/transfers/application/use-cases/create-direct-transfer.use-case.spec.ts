@@ -172,13 +172,12 @@ describe('CreateDirectTransferUseCase', () => {
       'Negro',
       null,
       1000,
-      1500,
       new Date(),
       new Date(),
     );
     mockHardwareItemRepository.findById.mockResolvedValue(hwItem);
 
-    const fromStock = new QuantityStockEntity('stock-1', 'cat-qty', 'central', 'comp-2', 20, 10, 15, new Date());
+    const fromStock = new QuantityStockEntity('stock-1', 'cat-qty', 'central', 'comp-2', 20, 10, new Date());
     mockQuantityStockRepository.findByCatalogLocationAndCompany.mockResolvedValue(fromStock);
 
     const result = await useCase.execute(
@@ -215,7 +214,6 @@ describe('CreateDirectTransferUseCase', () => {
       'comp-1',
       -1,
       undefined,
-      undefined,
       expect.anything(),
     );
     expect(mockQuantityStockRepository.upsert).toHaveBeenCalledWith(
@@ -224,7 +222,6 @@ describe('CreateDirectTransferUseCase', () => {
       'comp-1',
       1,
       1000,
-      1500,
       expect.anything(),
     );
 
@@ -235,7 +232,6 @@ describe('CreateDirectTransferUseCase', () => {
       'comp-2',
       -5,
       undefined,
-      undefined,
       expect.anything(),
     );
     expect(mockQuantityStockRepository.upsert).toHaveBeenCalledWith(
@@ -244,7 +240,6 @@ describe('CreateDirectTransferUseCase', () => {
       'comp-2',
       5,
       10,
-      15,
       expect.anything(),
     );
 

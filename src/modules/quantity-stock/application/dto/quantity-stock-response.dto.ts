@@ -11,8 +11,7 @@ export interface QuantityStockResponseDto {
   companyName?: string;
   companyRuc?: string;
   quantity: number;
-  costPrice: number | null;
-  salePrice: number | null;
+  purchasePrice: number | null;
   minStockThreshold?: number;
   isLowStock?: boolean;
   createdAt?: Date;

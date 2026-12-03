@@ -39,8 +39,7 @@ interface ValidatedInboundItem {
   hasSerialNumbers: boolean;
   companyId?: string;
   serialRecords: ValidatedSerialRecord[];
-  costPrice?: number;
-  salePrice?: number;
+  purchasePrice?: number | null;
 }
 
 @Injectable()
@@ -203,8 +202,7 @@ export class UnifiedInventoryInboundUseCase {
         hasSerialNumbers: item.hasSerialNumbers,
         companyId: item.companyId,
         serialRecords,
-        costPrice: item.costPrice,
-        salePrice: item.salePrice ?? catalog.basePrice,
+        purchasePrice: item.purchasePrice ?? null,
       });
     }
 
@@ -243,8 +241,7 @@ export class UnifiedInventoryInboundUseCase {
               color: rec.color,
               status: 'EN_STOCK',
               parentChassisId: null,
-              costPrice: val.costPrice,
-              salePrice: val.salePrice,
+              purchasePrice: val.purchasePrice,
             });
 
             await this.hardwareItemRepository.save(hwEntity, tx);
@@ -261,8 +258,7 @@ export class UnifiedInventoryInboundUseCase {
               centralLocation.id,
               compId,
               count,
-              val.costPrice,
-              val.salePrice,
+              val.purchasePrice,
               tx,
               { markInbound: true },
             );
@@ -286,8 +282,7 @@ export class UnifiedInventoryInboundUseCase {
             centralLocation.id,
             val.companyId!,
             val.quantity,
-            val.costPrice,
-            val.salePrice,
+            val.purchasePrice,
             tx,
             { markInbound: true },
           );

@@ -1,5 +1,5 @@
 import { jest } from '@jest/globals';
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { UnifiedInventoryInboundUseCase } from './unified-inventory-inbound.use-case';
 import { LocationEntity } from '../../../locations/domain/entities/location.entity';
 import { CatalogItemEntity } from '../../../catalog/domain/entities/catalog-item.entity';
@@ -84,7 +84,6 @@ describe('UnifiedInventoryInboundUseCase', () => {
       categoryId: 'cat-laptop',
       isSerialized: true,
       minStockThreshold: 2,
-      basePrice: 2000,
       isSecondHand: false,
       active: true,
     });
@@ -133,8 +132,7 @@ describe('UnifiedInventoryInboundUseCase', () => {
       'loc-central',
       'comp-a',
       2,
-      undefined,
-      2000,
+      null,
       expect.anything(),
       { markInbound: true },
     );
@@ -144,8 +142,7 @@ describe('UnifiedInventoryInboundUseCase', () => {
       'loc-central',
       'comp-b',
       1,
-      undefined,
-      2000,
+      null,
       expect.anything(),
       { markInbound: true },
     );
@@ -159,7 +156,6 @@ describe('UnifiedInventoryInboundUseCase', () => {
       categoryId: 'cat-mouse',
       isSerialized: false,
       minStockThreshold: 5,
-      basePrice: 85,
       isSecondHand: false,
       active: true,
     });
@@ -172,8 +168,7 @@ describe('UnifiedInventoryInboundUseCase', () => {
           quantity: 15,
           hasSerialNumbers: false,
           companyId: 'comp-a',
-          costPrice: 50,
-          salePrice: 85,
+          purchasePrice: 50,
         },
       ],
     });
@@ -185,7 +180,6 @@ describe('UnifiedInventoryInboundUseCase', () => {
       'comp-a',
       15,
       50,
-      85,
       expect.anything(),
       { markInbound: true },
     );
@@ -199,7 +193,6 @@ describe('UnifiedInventoryInboundUseCase', () => {
       categoryId: 'cat-1',
       isSerialized: false,
       minStockThreshold: 1,
-      basePrice: 10,
       isSecondHand: false,
       active: true,
     });

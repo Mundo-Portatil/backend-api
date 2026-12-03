@@ -7,6 +7,7 @@ import {
   IsString,
   IsUUID,
   Min,
+  ValidateIf,
 } from 'class-validator';
 import { ItemStatus } from '@prisma/client';
 import type { CreateHardwareItemCommandDto } from '../../../../../application/dto/create-hardware-item-command.dto';
@@ -61,17 +62,12 @@ export class CreateHardwareItemHttpDto implements CreateHardwareItemCommandDto {
   @IsOptional()
   parentChassisId?: string;
 
-  @ApiPropertyOptional({ example: 150.0, description: 'Costo de adquisición' })
+  @ApiPropertyOptional({ example: 1800.0, nullable: true, description: 'Precio único de compra (PEN)' })
+  @ValidateIf((_, value) => value !== null)
   @IsNumber()
   @Min(0)
   @IsOptional()
-  costPrice?: number;
-
-  @ApiPropertyOptional({ example: 220.0, description: 'Precio de venta al público' })
-  @IsNumber()
-  @Min(0)
-  @IsOptional()
-  salePrice?: number;
+  purchasePrice?: number | null;
 
   @ApiPropertyOptional({
     enum: ItemStatus,

@@ -11,8 +11,7 @@ export interface UnifiedInboundItemCommandDto {
   companyId?: string;
   serialEntries?: UnifiedInboundSerialEntryCommandDto[];
   serialNumbers?: string[]; // Compatibilidad transitoria si viene sin color/empresa
-  costPrice?: number;
-  salePrice?: number;
+  purchasePrice?: number | null;
 }
 
 export interface UnifiedInboundCommandDto {
