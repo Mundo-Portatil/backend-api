@@ -75,6 +75,11 @@ describe('PrismaCatalogRepository.findAll', () => {
 
     const resGlobal = await repo.findAll({ page: 1, limit: 50 });
 
+    expect(mockPrisma.productCatalog.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: [{ active: 'desc' }, { createdAt: 'desc' }],
+      }),
+    );
     expect(mockPrisma.quantityStock.groupBy).toHaveBeenCalledTimes(1);
     expect(resGlobal.items[0]).toEqual(
       expect.objectContaining({

@@ -49,6 +49,14 @@ export class GetHardwareLifecycleUseCase {
         return `Aprobación de componente de segunda mano (N/S: ${payload.serialNumber || 'N/A'})`;
       case 'DECOMMISSION_HARDWARE_ITEM':
         return `Baja definitiva de inventario: ${payload.reason || 'Sin motivo especificado'}`;
+      case 'UPDATE_HARDWARE_ITEM':
+        return `Actualización de unidad serializada (N/S: ${payload.serialNumber || 'N/A'})`;
+      case 'SALE_CREATED':
+        return `Venta emitida ${payload.receiptNumber ? `(${payload.receiptNumber})` : ''} por ${payload.totalAmount ?? ''}`;
+      case 'WARRANTY_RETURN_CREATED':
+        return `Garantía ${payload.code || ''} (${payload.type || ''}): boleta ${payload.originalReceiptNumber || payload.originalSaleId || ''}`;
+      case 'WARRANTY_ITEM_RESOLVED':
+        return `Resolución de garantía (${payload.resolution || ''}): ${payload.notes || 'Sin observaciones'}`;
       default:
         return `Acción registrada: ${event.action}`;
     }

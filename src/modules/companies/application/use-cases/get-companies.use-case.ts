@@ -20,6 +20,8 @@ export class GetCompaniesUseCase {
       name: c.name,
       ruc: c.ruc,
       address: c.address,
+      phone: c.phone,
+      receiptTerms: c.receiptTerms,
       active: c.active,
       createdAt: c.createdAt,
       updatedAt: c.updatedAt,

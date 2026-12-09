@@ -1,0 +1,346 @@
+import { jest } from '@jest/globals';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { CreateSaleUseCase } from './create-sale.use-case';
+import { CompanyEntity } from '../../../companies/domain/entities/company.entity';
+import { LocationEntity } from '../../../locations/domain/entities/location.entity';
+import { UserEntity } from '../../../users/domain/entities/user.entity';
+import { CatalogItemEntity } from '../../../catalog/domain/entities/catalog-item.entity';
+import { HardwareItemEntity } from '../../../hardware-items/domain/entities/hardware-item.entity';
+import { QuantityStockEntity } from '../../../quantity-stock/domain/entities/quantity-stock.entity';
+
+describe('CreateSaleUseCase', () => {
+  let useCase: CreateSaleUseCase;
+  let mockSaleRepo: any;
+  let mockHwRepo: any;
+  let mockQsRepo: any;
+  let mockCatalogRepo: any;
+  let mockCompanyRepo: any;
+  let mockLocationRepo: any;
+  let mockUserRepo: any;
+  let mockTxManager: any;
+  let mockAuditLog: any;
+
+  const companyA = new CompanyEntity(
+    'comp-a',
+    'Mundo Portátil S.A.C.',
+    '20601234567',
+    'Av. Bolognesi 123',
+    true,
+    new Date(),
+    new Date(),
+    '952000111',
+    'Garantía 12 meses',
+  );
+  const companyB = new CompanyEntity(
+    'comp-b',
+    'Tacna Tech S.A.C.',
+    '20609999999',
+    'Av. Grau 456',
+    true,
+    new Date(),
+    new Date(),
+  );
+  const locCentral = new LocationEntity('loc-central', 'Almacén Central', 'ALMACEN_CENTRAL', true, new Date());
+  const locPuesto = new LocationEntity('loc-puesto', 'Puesto 102', 'PUESTO', true, new Date());
+  const seller = new UserEntity(
+    'user-seller',
+    'vendedor@mp.pe',
+    'Carlos Vendedor',
+    'hash',
+    'VENDEDOR',
+    true,
+    new Date(),
+    new Date(),
+    'loc-puesto',
+  );
+  const catalogLaptop = new CatalogItemEntity(
+    'cat-laptop',
+    'NB-001',
+    'Acer',
+    'Nitro V15',
+    'c1',
+    'i5-13420H',
+    '16GB',
+    '512GB',
+    'RTX 4050',
+    '15.6"',
+    true,
+    2,
+    false,
+    true,
+    new Date(),
+  );
+  const catalogMouse = new CatalogItemEntity(
+    'cat-mouse',
+    'MS-001',
+    'Logitech',
+    'M170',
+    'c2',
+    null,
+    null,
+    null,
+    null,
+    null,
+    false,
+    5,
+    false,
+    true,
+    new Date(),
+  );
+
+  beforeEach(() => {
+    mockSaleRepo = {
+      findNextCorrelative: jest.fn<any>().mockResolvedValue(1),
+      create: jest.fn<any>().mockImplementation(async (s: any) => ({
+        ...s,
+        id: 'sale-1',
+        companyName: companyA.name,
+        companyRuc: companyA.ruc,
+        companyAddress: companyA.address,
+        locationName: locPuesto.name,
+        sellerName: seller.name,
+        registeredByName: 'Encargado',
+        items: s.items.map((it: any, idx: number) => ({ ...it, id: `si-${idx}` })),
+      })),
+    };
+    mockHwRepo = {
+      findById: jest.fn<any>(),
+      update: jest.fn<any>().mockImplementation(async (hw: any) => hw),
+    };
+    mockQsRepo = {
+      findByCatalogLocationAndCompany: jest.fn<any>(),
+      findAll: jest.fn<any>(),
+      upsert: jest.fn<any>().mockResolvedValue({}),
+    };
+    mockCatalogRepo = {
+      findById: jest.fn<any>().mockImplementation(async (id: string) => {
+        if (id === 'cat-laptop') return catalogLaptop;
+        if (id === 'cat-mouse') return catalogMouse;
+        return null;
+      }),
+    };
+    mockCompanyRepo = {
+      findById: jest.fn<any>().mockImplementation(async (id: string) => {
+        if (id === 'comp-a') return companyA;
+        if (id === 'comp-b') return companyB;
+        return null;
+      }),
+    };
+    mockLocationRepo = {
+      findById: jest.fn<any>().mockImplementation(async (id: string) => {
+        if (id === 'loc-central') return locCentral;
+        if (id === 'loc-puesto') return locPuesto;
+        return null;
+      }),
+    };
+    mockUserRepo = {
+      findById: jest.fn<any>().mockResolvedValue(seller),
+    };
+    mockTxManager = {
+      runInTransaction: jest.fn<any>().mockImplementation(async (cb: any) => cb({})),
+    };
+    mockAuditLog = {
+      record: jest.fn<any>().mockResolvedValue(undefined),
+    };
+
+    useCase = new CreateSaleUseCase(
+      mockSaleRepo,
+      mockHwRepo,
+      mockQsRepo,
+      mockCatalogRepo,
+      mockCompanyRepo,
+      mockLocationRepo,
+      mockUserRepo,
+      mockTxManager,
+      mockAuditLog,
+    );
+  });
+
+  it('rechaza con 403 si un VENDEDOR o TECNICO intenta registrar venta', async () => {
+    await expect(
+      useCase.execute(
+        {
+          receiptType: 'BOLETA',
+          locationId: 'loc-puesto',
+          sellerUserId: 'user-seller',
+          customerDocType: 'SIN_DOC',
+          customerName: 'CLIENTES VARIOS',
+          paymentMethod: 'EFECTIVO',
+          items: [],
+        },
+        { id: 'user-seller', role: 'VENDEDOR' },
+      ),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('emite venta multi-ubicación con laptop en Almacén Central, mouse de regalo en Puesto y pase de terceros', async () => {
+    const hwLaptop = new HardwareItemEntity(
+      'hw-1',
+      'SN-NITRO-001',
+      'cat-laptop',
+      'loc-central',
+      'comp-a',
+      'EN_STOCK',
+    );
+    const qsMouse = new QuantityStockEntity(
+      'qs-mouse',
+      'cat-mouse',
+      'loc-puesto',
+      'comp-a',
+      10,
+      15,
+      new Date(),
+    );
+
+    mockHwRepo.findById.mockResolvedValue(hwLaptop);
+    mockQsRepo.findByCatalogLocationAndCompany.mockResolvedValue(qsMouse);
+    mockQsRepo.findAll.mockResolvedValue({
+      items: [{ companyId: 'comp-a', stock: qsMouse }],
+      total: 1,
+    });
+
+    const res = await useCase.execute(
+      {
+        receiptType: 'BOLETA',
+        locationId: 'loc-puesto',
+        sellerUserId: 'user-seller',
+        customerDocType: 'DNI',
+        customerDocNumber: '71234567',
+        customerName: 'Juan Pérez',
+        paymentMethod: 'MIXTO',
+        paymentBreakdown: [
+          { method: 'YAPE', amount: 1500 },
+          { method: 'EFECTIVO', amount: 1500 },
+        ],
+        items: [
+          {
+            sourceLocationId: 'loc-central',
+            hardwareItemId: 'hw-1',
+            unitPrice: 2800,
+          },
+          {
+            sourceLocationId: 'loc-puesto',
+            catalogId: 'cat-mouse',
+            quantity: 1,
+            unitPrice: 0,
+            isGift: true,
+          },
+          {
+            isThirdPartyPass: true,
+            passOriginStore: 'Puesto 115',
+            passBrand: 'Kingston',
+            passModel: 'Fury 16GB DDR5',
+            serialNumber: 'SN-RAM-99',
+            quantity: 1,
+            unitPrice: 200,
+            passAgreedCost: 150,
+          },
+        ],
+      },
+      { id: 'user-enc', role: 'ENCARGADO_ALMACEN' },
+    );
+
+    expect(res.receiptNumber).toBe('B001-00000001');
+    expect(res.totalAmount).toBe(3000);
+    expect(res.taxableAmount).toBe(2542.37);
+    expect(res.igvAmount).toBe(457.63);
+    expect(mockHwRepo.update).toHaveBeenCalledTimes(1);
+    expect(mockQsRepo.upsert).toHaveBeenCalledWith(
+      'cat-laptop',
+      'loc-central',
+      'comp-a',
+      -1,
+      undefined,
+      expect.anything(),
+    );
+    expect(mockQsRepo.upsert).toHaveBeenCalledWith(
+      'cat-mouse',
+      'loc-puesto',
+      'comp-a',
+      -1,
+      undefined,
+      expect.anything(),
+    );
+    expect(mockAuditLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'SALE_CREATED', module: 'sales' }),
+    );
+  });
+
+  it('rechaza con 400 si se mezclan productos propios de distintas empresas', async () => {
+    const hwA = new HardwareItemEntity('hw-a', 'SN-A', 'cat-laptop', 'loc-central', 'comp-a', 'EN_STOCK');
+    const hwB = new HardwareItemEntity('hw-b', 'SN-B', 'cat-laptop', 'loc-central', 'comp-b', 'EN_STOCK');
+    mockHwRepo.findById.mockImplementation(async (id: string) => (id === 'hw-a' ? hwA : hwB));
+
+    await expect(
+      useCase.execute(
+        {
+          receiptType: 'BOLETA',
+          locationId: 'loc-puesto',
+          sellerUserId: 'user-seller',
+          customerDocType: 'SIN_DOC',
+          customerName: 'CLIENTES VARIOS',
+          paymentMethod: 'EFECTIVO',
+          items: [
+            { sourceLocationId: 'loc-central', hardwareItemId: 'hw-a', unitPrice: 2000 },
+            { sourceLocationId: 'loc-central', hardwareItemId: 'hw-b', unitPrice: 2200 },
+          ],
+        },
+        { id: 'user-admin', role: 'ADMIN' },
+      ),
+    ).rejects.toThrow(
+      'No se pueden mezclar productos de distintas empresas en un mismo comprobante. Genere comprobantes separados por empresa.',
+    );
+  });
+
+  it('rechaza con 400 FACTURA sin RUC válido de 11 dígitos o pago MIXTO descuadrado', async () => {
+    await expect(
+      useCase.execute(
+        {
+          receiptType: 'FACTURA',
+          companyId: 'comp-a',
+          locationId: 'loc-puesto',
+          sellerUserId: 'user-seller',
+          customerDocType: 'DNI',
+          customerDocNumber: '12345678',
+          customerName: 'Cliente DNI',
+          paymentMethod: 'EFECTIVO',
+          items: [
+            {
+              isThirdPartyPass: true,
+              passOriginStore: 'Puesto 115',
+              passBrand: 'HP',
+              passModel: 'Mouse',
+              unitPrice: 50,
+            },
+          ],
+        },
+        { id: 'user-admin', role: 'ADMIN' },
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      useCase.execute(
+        {
+          receiptType: 'NOTA_VENTA',
+          companyId: 'comp-a',
+          locationId: 'loc-puesto',
+          sellerUserId: 'user-seller',
+          customerDocType: 'SIN_DOC',
+          customerName: 'CLIENTES VARIOS',
+          paymentMethod: 'MIXTO',
+          paymentBreakdown: [{ method: 'EFECTIVO', amount: 40 }],
+          items: [
+            {
+              isThirdPartyPass: true,
+              passOriginStore: 'Puesto 115',
+              passBrand: 'HP',
+              passModel: 'Mouse',
+              unitPrice: 50,
+            },
+          ],
+        },
+        { id: 'user-admin', role: 'ADMIN' },
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+});

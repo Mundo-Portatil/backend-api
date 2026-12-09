@@ -55,6 +55,8 @@ export class CreateCompanyUseCase {
       name: trimmedName,
       ruc: trimmedRuc,
       address: trimmedAddress,
+      phone: dto.phone,
+      receiptTerms: dto.receiptTerms,
       active: dto.active ?? true,
     });
 
@@ -69,6 +71,8 @@ export class CreateCompanyUseCase {
         name: saved.name,
         ruc: saved.ruc,
         address: saved.address,
+        phone: saved.phone,
+        receiptTerms: saved.receiptTerms,
         active: saved.active,
       },
       ipAddress,
@@ -79,6 +83,8 @@ export class CreateCompanyUseCase {
       name: saved.name,
       ruc: saved.ruc,
       address: saved.address,
+      phone: saved.phone,
+      receiptTerms: saved.receiptTerms,
       active: saved.active,
       createdAt: saved.createdAt,
       updatedAt: saved.updatedAt,

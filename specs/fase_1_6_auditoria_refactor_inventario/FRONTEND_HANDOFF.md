@@ -204,3 +204,32 @@ Los siguientes elementos corresponden a flujos descartados del negocio (aprobaci
 3. **Etiquetas Térmicas (`barcodeLabelModels.ts`, `InventoryLabelsPage.tsx`, `BarcodeLabelsPanel.tsx`, `labelPdfService.ts`):**
    - Actualizar `BarcodeLabel` y `ModelBarcodeLabel` reemplazando `price: number | null` por `purchasePrice: number | null`.
    - Pasar `label.purchasePrice` al generador de PDF/SVG (`labelPdfService.ts`) y vista previa.
+
+---
+
+## 7. Fase 3 — Ventas, Garantías (POS), Pases de Terceros y Ajustes en Empresas / Catálogo
+
+### 7.1. Cambios en Endpoints Existentes
+1. **Empresas (`POST /companies`, `PATCH /companies/:id`, `GET /companies`):**
+   - Ahora aceptan y retornan `phone: string | null` y `receiptTerms: string | null` para configurar los datos del emisor en el ticket SUNAT-ready.
+2. **Catálogo (`GET /catalog`):**
+   - Sin el query param `?active=`, el backend retorna primero los productos `active: true` y al final los `active: false`, manteniendo `totalStock`, `centralStock` y `puestosStock` reales en ambos casos.
+
+### 7.2. Nuevos Endpoints del Módulo POS (`Sales`)
+1. **`POST /sales`** (`ADMIN`, `ENCARGADO_ALMACEN`):
+   - Emite `BOLETA` (`B001`), `FACTURA` (`F001`, exige `customerDocType: 'RUC'` de 11 dígitos) o `NOTA_VENTA` (`NV01`).
+   - Cada línea propia especifica `sourceLocationId` (permite combinar en una venta una laptop de `Almacén Central` y accesorios/regalos de un `PUESTO`).
+   - No permite mezclar productos propios de distintas empresas en un mismo comprobante (`400 Bad Request`).
+   - Soporta `isGift: true` (`unitPrice: 0`), upgrades (RAM/SSD en línea separada) y `isThirdPartyPass: true` (`passOriginStore`, `passBrand`, `passModel`, `serialNumber?`, `passAgreedCost?`). Si todos los ítems son por pase, `companyId` es obligatorio en cabecera.
+   - Soporta `paymentMethod: 'MIXTO'` con `paymentBreakdown: [{ method, amount }]` cuya suma debe igualar `totalAmount`.
+2. **`GET /sales`** y **`GET /sales/:id`** (`ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`):
+   - `GET /sales` filtra por `search` (número de comprobante, serie de hardware, DNI/RUC o nombre de cliente), `companyId`, `locationId`, `sellerUserId`, `receiptType`, `status`, `startDate`, `endDate`.
+   - `GET /sales/:id` y `GET /sales/:id/receipt` aceptan UUIDv4 o `receiptNumber` (ej. `B001-00000001`), con query param opcional `?companyId=` para desambiguar entre empresas.
+   - `VENDEDOR` y `TECNICO` solo visualizan comprobantes de su `locationId`.
+3. **`GET /sales/:id/receipt`**:
+   - Entrega la estructura completa para impresión térmica SUNAT-ready (`company`, `receiptTitle`, `customer`, `items[]` sin revelar marcas de pase de terceros, `taxableAmount`, `igvAmount`, `totalAmount`, `paymentBreakdown`, `amountInWords`, `qrPayload`, `consultationUrl`, `termsAndConditions`).
+4. **`GET /sales/third-party-passes`** y **`PATCH /sales/third-party-passes/:saleItemId/pay`** (`ADMIN`, `ENCARGADO_ALMACEN`):
+   - Bandeja de cuentas por pagar por pases de terceros (filtrable por `paid`, `passOriginStore`, `companyId`, fechas) y liquidación con `passAgreedCost?` y `passPaidNotes?`.
+5. **`POST /sales/warranties`**, **`GET /sales/warranties`** y **`PATCH /sales/warranties/items/:hardwareItemId/resolve`**:
+   - `DEVOLUCION_DINERO` o `CAMBIO_EQUIPO` atómicos: anula boleta original (`ANULADA`), mueve el equipo devuelto a `EN_GARANTIA`, opcionalmente reingresa `restockSaleItemIds` a `EN_STOCK`, emite nueva boleta vinculada en `CAMBIO_EQUIPO` y genera código `GAR-XXXXXX`.
+   - `PATCH /sales/warranties/items/:hardwareItemId/resolve` permite resolver un equipo `EN_GARANTIA` a `REINGRESO_STOCK` (`+1` en `QuantityStock` en `locationId`) o `DE_BAJA`.
