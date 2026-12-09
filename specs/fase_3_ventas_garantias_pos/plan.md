@@ -8,7 +8,7 @@ Este plan se rige estrictamente por `@specs/CONSTITUTION.md` y `@specs/fase_3_ve
 - **Prisma v5 (`5.22.0`):** Prohibido actualizar de versión.
 - **Integridad transaccional (`TransactionManagerPort`):** Todas las operaciones multi-tabla (emisión de venta + descuento multi-ubicación, emisión de garantía + anulación + cambio por equipo, resolución de garantía) se ejecutan en una única transacción atómica.
 - **Aislamiento modular:** `SalesModule` nunca importa repositorios Prisma concretos de otros módulos; consume únicamente los **Puertos de Dominio** exportados por `LocationsModule`, `CompaniesModule`, `UsersModule`, `CatalogModule`, `HardwareItemsModule`, `QuantityStockModule`, `PrismaModule` (`TRANSACTION_MANAGER_PORT`) y `AuditLogsModule` (`AUDIT_LOG_PORT`).
-- **Alcance documental:** Al completar la implementación, actualizar `@specs/API_CONTRACTS.md` y `@specs/fase_1_6_auditoria_refactor_inventario/FRONTEND_HANDOFF.md` sin alterar `frontend-web`.
+- **Alcance documental:** Al completar la implementación, actualizar `@specs/API_CONTRACTS.md` y generar `@specs/fase_3_ventas_garantias_pos/FRONTEND_HANDOFF.md` sin alterar `frontend-web`.
 
 ---
 
@@ -390,4 +390,4 @@ Todas las mutaciones críticas utilizan `TRANSACTION_MANAGER_PORT` (`runInTransa
    - Levantar el servidor y verificar que `/api` (Swagger) cargue sin errores con todos los DTOs y tags (`Sales`).
 3. **Sincronización Contractual:**
    - Actualizar `@specs/API_CONTRACTS.md` (Sección 5 + tabla resumen de rutas).
-   - Actualizar `@specs/fase_1_6_auditoria_refactor_inventario/FRONTEND_HANDOFF.md` con los contratos y guía de integración POS/Garantías/Pases/Empresas/Catálogo para `frontend-web`.
+   - Crear `@specs/fase_3_ventas_garantias_pos/FRONTEND_HANDOFF.md` con los contratos y guía de integración POS/Garantías/Pases/Empresas/Catálogo para `frontend-web`.

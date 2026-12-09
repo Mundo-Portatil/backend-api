@@ -99,4 +99,4 @@ Seguir estrictamente el orden secuencial definido a continuación, respetando la
   - Verificar arranque del servidor y carga de Swagger en `/api`.
 - [x] **Tarea 3.6.3 — Actualizar Documentación Oficial de Contratos**:
   - Actualizar `@specs/API_CONTRACTS.md` con todos los endpoints de Fase 3 (`Sales`, `ThirdPartyPasses`, `Warranties`, cambios en `Companies` y ordenamiento en `GET /catalog`) y la tabla resumen de rutas.
-  - Actualizar `@specs/fase_1_6_auditoria_refactor_inventario/FRONTEND_HANDOFF.md` con las instrucciones y contratos de integración para `frontend-web`.
+  - Crear `@specs/fase_3_ventas_garantias_pos/FRONTEND_HANDOFF.md` con las instrucciones y contratos de integración de Fase 3 para `frontend-web`.
