@@ -64,6 +64,34 @@ enum PaymentMethod {
   PLIN
 }
 
+enum ReceiptType {
+  BOLETA
+  FACTURA
+  NOTA_VENTA
+}
+
+enum SaleStatus {
+  EMITIDA
+  ANULADA
+}
+
+enum CustomerDocType {
+  SIN_DOC
+  DNI
+  RUC
+}
+
+enum SunatStatus {
+  PENDIENTE_ENVIO
+  NO_APLICA
+  ACEPTADO_SIMULADO
+}
+
+enum WarrantyType {
+  DEVOLUCION_DINERO
+  CAMBIO_EQUIPO
+}
+
 // ==========================================
 // M5 Y M6: UBICACIONES Y USUARIOS (RBAC)
 // ==========================================
@@ -84,6 +112,10 @@ model User {
   transfersCreated     InternalTransfer[]         @relation("TransferCreatedBy")
   auditLogs            AuditLog[]
   ordersTech           TechnicalServiceOrder[]
+  salesAsSeller        Sale[]                     @relation("SaleSeller")
+  salesRegistered      Sale[]                     @relation("SaleRegisteredBy")
+  salesVoided          Sale[]                     @relation("SaleVoidedBy")
+  warrantiesProcessed  WarrantyReturn[]           @relation("WarrantyProcessedBy")
 
   @@map("users")
 }
@@ -102,6 +134,9 @@ model Location {
   targetTransfers InternalTransfer[] @relation("TransferToLocation")
   cashClosings    CashClosing[]
   audits          AuditSession[]
+  sales           Sale[]             @relation("SaleLocation")
+  saleItemsSource SaleItem[]         @relation("SaleItemSourceLocation")
+  warranties      WarrantyReturn[]   @relation("WarrantyLocation")
 
   @@map("locations")
 }
@@ -111,6 +146,8 @@ model Company {
   name           String                 @unique
   ruc            String                 @unique
   address        String
+  phone          String?
+  receiptTerms   String?
   active         Boolean                @default(true)
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
@@ -118,6 +155,7 @@ model Company {
   hardwareItems  HardwareItem[]
   quantityStocks QuantityStock[]
   transferItems  InternalTransferItem[]
+  sales          Sale[]
 
   @@map("companies")
 }
@@ -162,6 +200,8 @@ model ProductCatalog {
   items                HardwareItem[]
   quantityStocks       QuantityStock[]
   transferItems        InternalTransferItem[]
+  saleItems            SaleItem[]
+  giftKitItems         GiftKitItem[]
 
   @@index([categoryId, active])
   @@map("product_catalog")
@@ -196,6 +236,7 @@ model HardwareItem {
   saleItems       SaleItem[]
   transferItems   InternalTransferItem[]
   serviceItems    ServiceItem[]
+  warrantyReturns WarrantyReturn[]
 
   @@index([companyId])
   @@index([catalogId, status])
@@ -235,35 +276,144 @@ model QuantityStock {
 // ==========================================
 
 model Sale {
-  id            String        @id @default(uuid())
-  receiptNumber String        @unique
-  cashierUserId String
-  locationId    String
-  totalAmount   Decimal       @db.Decimal(10, 2)
-  paymentMethod PaymentMethod @default(EFECTIVO)
-  entryMethod   EntryMethod   @default(ESCANER)
-  isSynced      Boolean       @default(true)
-  createdAt     DateTime      @default(now())
+  id                 String          @id @default(uuid())
+  receiptType        ReceiptType
+  series             String
+  correlative        Int
+  receiptNumber      String
+  companyId          String
+  locationId         String
+  sellerUserId       String
+  registeredByUserId String
+  customerDocType    CustomerDocType @default(SIN_DOC)
+  customerDocNumber  String?
+  customerName       String
+  customerAddress    String?
+  paymentCondition   String          @default("CONTADO")
+  observation        String?
+  taxableAmount      Decimal         @db.Decimal(10, 2)
+  igvAmount          Decimal         @db.Decimal(10, 2)
+  totalAmount        Decimal         @db.Decimal(10, 2)
+  paymentMethod      PaymentMethod   @default(EFECTIVO)
+  paymentBreakdown   Json?
+  status             SaleStatus      @default(EMITIDA)
+  sunatStatus        SunatStatus     @default(PENDIENTE_ENVIO)
+  sunatHash          String?
+  originalSaleId     String?
+  voidReason         String?
+  voidedAt           DateTime?
+  voidedByUserId     String?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
 
-  items         SaleItem[]
+  company               Company         @relation(fields: [companyId], references: [id])
+  location              Location        @relation("SaleLocation", fields: [locationId], references: [id])
+  seller                User            @relation("SaleSeller", fields: [sellerUserId], references: [id])
+  registeredBy          User            @relation("SaleRegisteredBy", fields: [registeredByUserId], references: [id])
+  voidedBy              User?           @relation("SaleVoidedBy", fields: [voidedByUserId], references: [id])
+  originalSale          Sale?           @relation("SaleReplacementChain", fields: [originalSaleId], references: [id])
+  replacementSales      Sale[]          @relation("SaleReplacementChain")
+  items                 SaleItem[]
+  warrantyAsOriginal    WarrantyReturn? @relation("WarrantyOriginalSale")
+  warrantyAsReplacement WarrantyReturn? @relation("WarrantyReplacementSale")
 
+  @@unique([companyId, series, correlative])
+  @@unique([companyId, receiptNumber])
+  @@index([receiptNumber])
+  @@index([companyId, createdAt])
+  @@index([locationId, createdAt])
+  @@index([sellerUserId])
+  @@index([status])
+  @@index([customerDocNumber])
   @@map("sales")
 }
 
 model SaleItem {
-  id              String         @id @default(uuid())
-  saleId          String
-  itemId          String?        // Ítem serializado propio (si aplica)
-  quantityStockId String?        // Stock cuantitativo propio (si aplica)
-  quantity        Int            @default(1)
-  unitPrice       Decimal        @db.Decimal(10, 2)
-  isGift          Boolean        @default(false)
+  id                   String          @id @default(uuid())
+  saleId               String
+  sourceLocationId     String?
+  itemId               String?
+  quantityStockId      String?
+  catalogId            String?
+  descriptionSnapshot  String
+  serialNumberSnapshot String?
+  unitMeasure          String          @default("UND")
+  quantity             Int             @default(1)
+  unitPrice            Decimal         @db.Decimal(10, 2)
+  subtotal             Decimal         @db.Decimal(10, 2)
+  isGift               Boolean         @default(false)
+  isThirdPartyPass     Boolean         @default(false)
+  passOriginStore      String?
+  passBrand            String?
+  passModel            String?
+  passAgreedCost       Decimal?        @db.Decimal(10, 2)
+  passPaid             Boolean         @default(false)
+  passPaidAt           DateTime?
+  passPaidNotes        String?
 
-  sale            Sale           @relation(fields: [saleId], references: [id])
-  item            HardwareItem?  @relation(fields: [itemId], references: [id])
-  quantityStock   QuantityStock? @relation(fields: [quantityStockId], references: [id])
+  sale                 Sale            @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  sourceLocation       Location?       @relation("SaleItemSourceLocation", fields: [sourceLocationId], references: [id])
+  item                 HardwareItem?   @relation(fields: [itemId], references: [id])
+  quantityStock        QuantityStock?  @relation(fields: [quantityStockId], references: [id])
+  catalog              ProductCatalog? @relation(fields: [catalogId], references: [id])
 
+  @@index([saleId])
+  @@index([isThirdPartyPass, passPaid])
+  @@index([itemId])
   @@map("sale_items")
+}
+
+model WarrantyReturn {
+  id                     String       @id @default(uuid())
+  code                   String       @unique
+  type                   WarrantyType
+  originalSaleId         String       @unique
+  replacementSaleId      String?      @unique
+  returnedHardwareItemId String
+  reason                 String
+  refundAmount           Decimal      @db.Decimal(10, 2)
+  extraChargedAmount     Decimal      @db.Decimal(10, 2)
+  processedByUserId      String
+  locationId             String
+  createdAt              DateTime     @default(now())
+
+  originalSale           Sale         @relation("WarrantyOriginalSale", fields: [originalSaleId], references: [id])
+  replacementSale        Sale?        @relation("WarrantyReplacementSale", fields: [replacementSaleId], references: [id])
+  returnedHardwareItem   HardwareItem @relation(fields: [returnedHardwareItemId], references: [id])
+  processedBy            User         @relation("WarrantyProcessedBy", fields: [processedByUserId], references: [id])
+  location               Location     @relation("WarrantyLocation", fields: [locationId], references: [id])
+
+  @@index([locationId, createdAt])
+  @@index([returnedHardwareItemId])
+  @@map("warranty_returns")
+}
+
+model GiftKit {
+  id          String        @id @default(uuid())
+  name        String        @unique
+  description String?
+  active      Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  items       GiftKitItem[]
+
+  @@index([active, name])
+  @@map("gift_kits")
+}
+
+model GiftKitItem {
+  id        String         @id @default(uuid())
+  giftKitId String
+  catalogId String
+  quantity  Int            @default(1)
+
+  giftKit   GiftKit        @relation(fields: [giftKitId], references: [id], onDelete: Cascade)
+  catalog   ProductCatalog @relation(fields: [catalogId], references: [id])
+
+  @@unique([giftKitId, catalogId])
+  @@index([catalogId])
+  @@map("gift_kit_items")
 }
 
 // ==========================================

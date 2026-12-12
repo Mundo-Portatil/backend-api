@@ -36,6 +36,24 @@ export class CreateCompanyHttpDto implements CreateCompanyCommandDto {
   address: string;
 
   @ApiPropertyOptional({
+    example: '952123456',
+    description: 'Teléfono o WhatsApp de contacto para comprobantes',
+    nullable: true,
+  })
+  @IsString()
+  @IsOptional()
+  phone?: string | null;
+
+  @ApiPropertyOptional({
+    example: 'Garantía de 12 meses por fallas de fábrica. No cubre daños físicos ni líquidos.',
+    description: 'Términos y condiciones impresos al pie del comprobante',
+    nullable: true,
+  })
+  @IsString()
+  @IsOptional()
+  receiptTerms?: string | null;
+
+  @ApiPropertyOptional({
     example: true,
     description: 'Estado activo de la empresa (default: true)',
   })

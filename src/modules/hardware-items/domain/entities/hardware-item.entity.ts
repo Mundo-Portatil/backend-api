@@ -130,22 +130,51 @@ export class HardwareItemEntity {
         `El ítem con serie ${this.serialNumber} debe estar EN_STOCK para traslado directo (estado actual: ${this.status})`,
       );
     }
-    return new HardwareItemEntity(
-      this.id,
-      this.serialNumber,
-      this.catalogId,
-      newLocationId,
-      this.companyId,
-      'EN_STOCK',
-      this.color,
-      this.parentChassisId,
-      this.purchasePrice,
-      this.createdAt,
-      new Date(),
-      this.components,
-      this.parentChassis,
-      this.companyName,
-      this.companyRuc,
-    );
+    return this.updateDetails({ locationId: newLocationId, status: 'EN_STOCK' });
+  }
+
+  markSold(): HardwareItemEntity {
+    if (this.status !== 'EN_STOCK') {
+      throw new Error(
+        `El ítem con serie ${this.serialNumber} debe estar EN_STOCK para venderse (estado actual: ${this.status})`,
+      );
+    }
+    return this.updateDetails({ status: 'VENDIDO' });
+  }
+
+  markInWarranty(locationId: string): HardwareItemEntity {
+    if (this.status !== 'VENDIDO') {
+      throw new Error(
+        `El ítem con serie ${this.serialNumber} debe estar VENDIDO para ingresar a garantía (estado actual: ${this.status})`,
+      );
+    }
+    return this.updateDetails({ locationId, status: 'EN_GARANTIA' });
+  }
+
+  returnToStockFromSale(locationId?: string): HardwareItemEntity {
+    if (this.status !== 'VENDIDO') {
+      throw new Error(
+        `El ítem con serie ${this.serialNumber} debe estar VENDIDO para reingresar a stock (estado actual: ${this.status})`,
+      );
+    }
+    return this.updateDetails({
+      locationId: locationId ?? this.locationId,
+      status: 'EN_STOCK',
+    });
+  }
+
+  resolveWarranty(resolution: 'REINGRESO_STOCK' | 'DE_BAJA', locationId?: string): HardwareItemEntity {
+    if (this.status !== 'EN_GARANTIA') {
+      throw new Error(
+        `El ítem con serie ${this.serialNumber} debe estar EN_GARANTIA para resolverse (estado actual: ${this.status})`,
+      );
+    }
+    if (resolution === 'REINGRESO_STOCK') {
+      if (!locationId) {
+        throw new Error('La ubicación destino es obligatoria para reingresar a stock');
+      }
+      return this.updateDetails({ locationId, status: 'EN_STOCK' });
+    }
+    return this.updateDetails({ status: 'DE_BAJA' });
   }
 }

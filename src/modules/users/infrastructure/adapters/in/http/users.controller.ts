@@ -55,7 +55,8 @@ export class UsersController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'List all users (ADMIN only)' })
+  @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN)
+  @ApiOperation({ summary: 'List all users (ADMIN or ENCARGADO_ALMACEN)' })
   @ApiResponse({ status: 200, description: 'List of all users' })
   async findAll() {
     return this.getUsersUseCase.execute();

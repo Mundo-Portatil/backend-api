@@ -12,6 +12,8 @@ import { QuantityStockModule } from './modules/quantity-stock/quantity-stock.mod
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { TransfersModule } from './modules/transfers/transfers.module';
 import { CompaniesModule } from './modules/companies/companies.module';
+import { SalesModule } from './modules/sales/sales.module';
+import { GiftKitsModule } from './modules/gift-kits/gift-kits.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
@@ -30,6 +32,8 @@ import { AppService } from './app.service';
     InventoryModule,
     TransfersModule,
     CompaniesModule,
+    SalesModule,
+    GiftKitsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

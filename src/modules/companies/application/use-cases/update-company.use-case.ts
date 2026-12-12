@@ -80,6 +80,8 @@ export class UpdateCompanyUseCase {
       name: saved.name,
       ruc: saved.ruc,
       address: saved.address,
+      phone: saved.phone,
+      receiptTerms: saved.receiptTerms,
       active: saved.active,
       createdAt: saved.createdAt,
       updatedAt: saved.updatedAt,

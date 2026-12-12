@@ -63,4 +63,72 @@ describe('GetCatalogItemsUseCase', () => {
       }),
     );
   });
+
+  it('conserva el cálculo real de stock en productos inactivos y no fuerza filtro active cuando se omite', async () => {
+    const activeEntity = new CatalogItemEntity(
+      'cat-active',
+      'NB-ACT-001',
+      'Asus',
+      'TUF F16',
+      'cat-1',
+      null,
+      null,
+      null,
+      null,
+      null,
+      true,
+      2,
+      false,
+      true,
+      new Date('2026-11-14T21:10:00.000Z'),
+    );
+    const inactiveEntity = new CatalogItemEntity(
+      'cat-inactive',
+      'NB-OLD-001',
+      'HP',
+      'Pavilion',
+      'cat-1',
+      null,
+      null,
+      null,
+      null,
+      null,
+      true,
+      2,
+      false,
+      false,
+      new Date('2026-11-15T21:10:00.000Z'),
+    );
+
+    mockCatalogRepository.findAll.mockResolvedValue({
+      items: [
+        {
+          item: activeEntity,
+          categoryName: 'LAPTOP',
+          totalStock: 3,
+          centralStock: 1,
+          puestosStock: 2,
+        },
+        {
+          item: inactiveEntity,
+          categoryName: 'LAPTOP',
+          totalStock: 2,
+          centralStock: 2,
+          puestosStock: 0,
+        },
+      ],
+      total: 2,
+    });
+
+    const result = await useCase.execute({ page: 1, limit: 50 });
+
+    expect(mockCatalogRepository.findAll).toHaveBeenCalledWith({
+      page: 1,
+      limit: 50,
+    });
+    expect(result.items[0].active).toBe(true);
+    expect(result.items[1].active).toBe(false);
+    expect(result.items[1].totalStock).toBe(2);
+    expect(result.items[1].centralStock).toBe(2);
+  });
 });

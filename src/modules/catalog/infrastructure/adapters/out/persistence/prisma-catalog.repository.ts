@@ -67,7 +67,7 @@ export class PrismaCatalogRepository implements CatalogRepositoryPort {
         where,
         skip,
         take: limit,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ active: 'desc' }, { createdAt: 'desc' }],
         include: {
           category: {
             select: { name: true },

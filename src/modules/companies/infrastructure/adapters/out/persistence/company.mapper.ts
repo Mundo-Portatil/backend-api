@@ -11,6 +11,8 @@ export class CompanyMapper {
       raw.active,
       raw.createdAt,
       raw.updatedAt,
+      raw.phone ?? null,
+      raw.receiptTerms ?? null,
     );
   }
 
@@ -18,12 +20,16 @@ export class CompanyMapper {
     name: string;
     ruc: string;
     address: string;
+    phone: string | null;
+    receiptTerms: string | null;
     active: boolean;
   } {
     return {
       name: entity.name,
       ruc: entity.ruc,
       address: entity.address,
+      phone: entity.phone,
+      receiptTerms: entity.receiptTerms,
       active: entity.active,
     };
   }

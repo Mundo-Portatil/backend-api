@@ -1,4 +1,4 @@
-# Guía Oficial de Contratos de API — Backend "Mundo Portátil"
+# Guía Oficial de Contratos de API — Backend "Mundo Portátiles"
 
 Este documento constituye el contrato de integración oficial para el equipo de **Frontend** (Web y Móvil). Cualquier comunicación cliente-servidor debe apegarse estrictamente a las especificaciones, rutas, tipos de datos y formatos descritos en esta guía.
 
@@ -159,7 +159,7 @@ Recupera los datos del usuario autenticado a partir del token JWT enviado en el 
 
 ### Módulo: Personal y Usuarios (`Users`)
 
-> **Control de Acceso:** Los endpoints de gestión general de usuarios (`POST /users`, `GET /users`, `PATCH /users/:id`) requieren rol `ADMIN`. El endpoint de actualización de perfil propio (`PATCH /users/me`) está habilitado para todos los colaboradores autenticados (`ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`).
+> **Control de Acceso:** Los endpoints de creación y edición de usuarios (`POST /users`, `PATCH /users/:id`) requieren rol `ADMIN`. La consulta general de personal (`GET /users`) está habilitada para `ADMIN` y `ENCARGADO_ALMACEN` (para asignación de vendedores en el POS; jamás expone contraseñas). El endpoint de actualización de perfil propio (`PATCH /users/me`) está habilitado para todos los colaboradores autenticados (`ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`).
 > 
 > **Reglas de Asignación de Ubicación por Rol:**
 > - `ADMIN`: `locationId = null` (no opera ningún puesto en particular).
@@ -221,7 +221,7 @@ Crea un nuevo usuario en el sistema, valida su asignación de puesto físico, en
 Obtiene la lista de todos los usuarios registrados, con sus puestos asignados, ordenados por fecha de creación descendente (`createdAt: desc`).
 
 - **Método y Ruta:** `GET /users`
-- **Roles Permitidos:** `ADMIN`
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
 - **Parámetros de Ruta:** Ninguno
 - **Query Params:** Ninguno
 - **Body de Entrada:** Ninguno
@@ -571,6 +571,8 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
   | `name` | `string` | **Sí** | No vacío | Razón social o nombre comercial |
   | `ruc` | `string` | **Sí** | Exactamente 11 dígitos numéricos (`^\d{11}$`) | RUC oficial ante SUNAT |
   | `address` | `string` | **Sí** | No vacío | Dirección fiscal |
+  | `phone` | `string` | No | Opcional (`null`) | Teléfono de contacto para comprobantes |
+  | `receiptTerms` | `string` | No | Opcional (`null`) | Términos y condiciones al pie del comprobante |
   | `active` | `boolean` | No | Default: `true` | Estado activo/inactivo |
 
   *Ejemplo de Request:*
@@ -579,6 +581,8 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
     "name": "Mundo Portátil S.A.C.",
     "ruc": "20601234567",
     "address": "Av. Bolognesi 123, Tacna",
+    "phone": "952123456",
+    "receiptTerms": "Garantía de 12 meses por fallas de fábrica.",
     "active": true
   }
   ```
@@ -590,6 +594,8 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
     "name": "Mundo Portátil S.A.C.",
     "ruc": "20601234567",
     "address": "Av. Bolognesi 123, Tacna",
+    "phone": "952123456",
+    "receiptTerms": "Garantía de 12 meses por fallas de fábrica.",
     "active": true,
     "createdAt": "2026-11-25T10:00:00.000Z",
     "updatedAt": "2026-11-25T10:00:00.000Z"
@@ -622,6 +628,8 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
       "name": "Mundo Portátil S.A.C.",
       "ruc": "20601234567",
       "address": "Av. Bolognesi 123, Tacna",
+      "phone": "952123456",
+      "receiptTerms": "Garantía de 12 meses por fallas de fábrica.",
       "active": true,
       "createdAt": "2026-11-25T10:00:00.000Z",
       "updatedAt": "2026-11-25T10:00:00.000Z"
@@ -641,6 +649,8 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
   {
     "name": "Mundo Portátil S.A.C. - Sede Central",
     "address": "Av. Bolognesi 125, Tacna",
+    "phone": "952123456",
+    "receiptTerms": "Garantía de 12 meses por fallas de fábrica.",
     "active": true
   }
   ```
@@ -651,6 +661,8 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
     "name": "Mundo Portátil S.A.C. - Sede Central",
     "ruc": "20601234567",
     "address": "Av. Bolognesi 125, Tacna",
+    "phone": "952123456",
+    "receiptTerms": "Garantía de 12 meses por fallas de fábrica.",
     "active": true,
     "createdAt": "2026-11-25T10:00:00.000Z",
     "updatedAt": "2026-11-25T10:30:00.000Z"
@@ -797,6 +809,7 @@ Permite registrar y gestionar las distintas empresas o razones sociales que son 
 #### 2. Listar Catálogo con Filtros y Paginación
 - **Ruta:** `GET /catalog`
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`
+- **Ordenamiento:** Cuando se omite `?active=`, ordena primero los productos activos (`active: true`) arriba y los inactivos (`active: false`) al final (`createdAt: desc` dentro de cada grupo), conservando el cálculo real de `totalStock`, `centralStock` y `puestosStock` en ambos casos. Si se envía `?active=true` o `?active=false`, filtra estrictamente por ese estado.
 - **Parámetros de Consulta (Query Params):**
   - `categoryId` *(opcional, UUID)*
   - `locationId` *(opcional, UUID)*: Filtra el cálculo de `totalStock` a una ubicación específica (`centralStock` y `puestosStock` conservan el desglose global activo).
@@ -1564,7 +1577,191 @@ Obtiene el detalle completo de una guía de distribución directa por su UUID o 
 
 ---
 
-## 5. Resumen Rápido de Rutas para Frontend
+## 5. Endpoints por Módulo (Fase 3: Ventas, Garantías (POS) y Pases de Terceros — M2)
+
+> **Reglas Clave de Ventas y Garantías (POS):**
+> 1. **Centralización Operativa:** Solo `ADMIN` y `ENCARGADO_ALMACEN` pueden emitir ventas (`POST /sales`), liquidar pases (`PATCH /sales/third-party-passes/:saleItemId/pay`), procesar garantías (`POST /sales/warranties`) y resolver equipos en garantía (`PATCH /sales/warranties/items/:hardwareItemId/resolve`).
+> 2. **Descuento por Línea (`sourceLocationId`):** Cada línea propia indica su ubicación física de descuento (`ALMACEN_CENTRAL` o `PUESTO`), permitiendo combinar en un comprobante equipos de Almacén Central y accesorios/regalos de un Puesto.
+> 3. **Empresa Única por Comprobante:** Todos los ítems propios en una venta deben pertenecer a la misma `Company`; si se mezclan empresas, responde `400 Bad Request`. Si la venta solo contiene pases de terceros, `companyId` es obligatorio en cabecera.
+> 4. **Correlativos por Empresa:** `receiptNumber` (`B001-00000001`, `F001-00000001`, `NV01-00000001`) es único por `(companyId, receiptNumber)` — dos empresas distintas pueden tener su propio `B001-00000001`.
+
+### 1. Registrar Venta Presencial (`POST /sales`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
+- **Body de Entrada (`application/json`):**
+  - `receiptType`: `'BOLETA' | 'FACTURA' | 'NOTA_VENTA'`
+  - `companyId?`: UUIDv4 (obligatorio si todos los ítems son `isThirdPartyPass: true`)
+  - `locationId`: UUIDv4 (ubicación activa donde se cerró la venta)
+  - `sellerUserId`: UUIDv4 (colaborador activo con rol `VENDEDOR`, `ENCARGADO_ALMACEN` o `ADMIN`)
+  - `customerDocType`: `'SIN_DOC' | 'DNI' | 'RUC'` (`FACTURA` exige `'RUC'` de 11 dígitos; `'DNI'` exige 8 dígitos)
+  - `customerDocNumber?`: `string`
+  - `customerName`: `string`
+  - `customerAddress?`: `string`
+  - `paymentMethod`: `'EFECTIVO' | 'TARJETA' | 'TRANSFERENCIA' | 'YAPE' | 'PLIN' | 'MIXTO'`
+  - `paymentBreakdown?`: `Array<{ method, amount }>` (obligatorio para `MIXTO`, cuya suma debe igualar `totalAmount`)
+  - `observation?`: `string`
+  - `items`: `Array` (mínimo 1 línea) con variantes:
+    - **Propio serializado:** `{ sourceLocationId, hardwareItemId, quantity?: 1, unitPrice, isGift? }`
+    - **Propio cuantitativo:** `{ sourceLocationId, catalogId, companyId?, quantity, unitPrice, isGift? }`
+    - **Pase de tercero:** `{ isThirdPartyPass: true, passOriginStore, passBrand, passModel, serialNumber?, quantity?, unitPrice, isGift?, passAgreedCost? }`
+- **Respuesta Exitosa (`201 Created`):** Objeto `SaleDetailResponseDto` con `receiptNumber`, `taxableAmount`, `igvAmount`, `totalAmount`, `sunatStatus`, `sunatHash` y `items[]`.
+
+### 2. Listar Ventas (`GET /sales`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` (`VENDEDOR` y `TECNICO` acotados a su `locationId`)
+- **Query Params:** `search` (comprobante, serie, documento/nombre cliente), `companyId`, `locationId`, `sellerUserId`, `receiptType`, `status` (`EMITIDA` | `ANULADA`), `startDate`, `endDate`, `page` (default `1`), `limit` (default `20`).
+- **Respuesta Exitosa (`200 OK`):** `{ items, total, page, limit }`.
+
+### 3. Consultar Detalle de Venta (`GET /sales/:id`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`
+- **Parámetros:** `:id` (UUIDv4 o `receiptNumber` legible ej. `B001-00000001`). Query param opcional `companyId` para desambiguar si se consulta por `receiptNumber` entre múltiples empresas.
+- **Respuesta Exitosa (`200 OK`):** `SaleDetailResponseDto`.
+
+### 4. Obtener Comprobante SUNAT-Ready para Impresión (`GET /sales/:id/receipt`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`
+- **Query Params:** `companyId` (opcional, desambiguación si `:id` es `receiptNumber`).
+- **Respuesta Exitosa (`200 OK`):**
+  ```json
+  {
+    "saleId": "uuid",
+    "company": {
+      "id": "uuid",
+      "name": "Mundo Portátil S.A.C.",
+      "ruc": "20601234567",
+      "address": "Av. Bolognesi 123, Tacna",
+      "phone": "952123456",
+      "receiptTerms": "Garantía de 12 meses por fallas de fábrica."
+    },
+    "receiptType": "BOLETA",
+    "receiptTitle": "BOLETA DE VENTA ELECTRÓNICA",
+    "receiptNumber": "B001-00000001",
+    "status": "EMITIDA",
+    "issuedAt": "2026-12-09T18:30:00.000Z",
+    "customer": {
+      "docType": "DNI",
+      "docNumber": "71234567",
+      "name": "Juan Pérez",
+      "address": "Tacna"
+    },
+    "paymentCondition": "CONTADO",
+    "sellerName": "Carlos Mendoza",
+    "observation": null,
+    "items": [
+      {
+        "description": "Acer Nitro V15 (i5-13420H / 16GB / 512GB / RTX 4050 / 15.6\")",
+        "serialNumber": "SN-NITRO-001",
+        "quantity": 1,
+        "unitMeasure": "UND",
+        "unitPrice": 2800,
+        "subtotal": 2800,
+        "isGift": false
+      }
+    ],
+    "taxableAmount": 2372.88,
+    "igvAmount": 427.12,
+    "totalAmount": 2800,
+    "paymentBreakdown": [{ "method": "EFECTIVO", "amount": 2800 }],
+    "amountInWords": "Dos mil ochocientos con 00/100 Soles",
+    "qrPayload": "20601234567|03|B001|00000001|427.12|2800.00|2026-12-09|1|71234567|SIM-...",
+    "consultationUrl": "https://consulta-cpe.mundoportatil.pe/v1/verify?ruc=20601234567&cpe=B001-00000001",
+    "termsAndConditions": "Garantía de 12 meses por fallas de fábrica."
+  }
+  ```
+  *(Los productos por pase se imprimen de forma transparente sin ninguna etiqueta que indique pase de terceros).*
+
+### 5. Bandeja de Pases de Terceros por Pagar (`GET /sales/third-party-passes`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
+- **Query Params:** `paid` (`boolean`), `passOriginStore` (`string`), `companyId` (`UUID`), `startDate`, `endDate`, `page`, `limit`.
+- **Respuesta Exitosa (`200 OK`):** `{ items, total, page, limit }`.
+
+### 6. Marcar Pase de Tercero como Pagado (`PATCH /sales/third-party-passes/:saleItemId/pay`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
+- **Body (`application/json`):** `{ "passAgreedCost"?: number, "passPaidNotes"?: string }`
+- **Respuesta Exitosa (`200 OK`):** `ThirdPartyPassResponseDto` con `passPaid: true` y `passPaidAt`.
+
+### 7. Procesar Garantía Atómica (`POST /sales/warranties`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
+- **Body (`application/json`):**
+  - `type`: `'DEVOLUCION_DINERO' | 'CAMBIO_EQUIPO'`
+  - `originalSaleId`: UUIDv4
+  - `returnedHardwareItemId`: UUIDv4
+  - `reason`: `string`
+  - `locationId`: UUIDv4 (sede donde se procesa e ingresa el equipo `EN_GARANTIA`)
+  - `restockSaleItemIds?`: `UUIDv4[]` (otros ítems propios de la boleta original que reingresan a `EN_STOCK`)
+  - `replacementSale?`: Objeto `POST /sales` (obligatorio en `CAMBIO_EQUIPO`, prohibido en `DEVOLUCION_DINERO`)
+- **Respuesta Exitosa (`201 Created`):** `WarrantyResponseDto` (`code: "GAR-XXXXXX"`, `refundAmount`, `extraChargedAmount`, `replacementSale`).
+
+### 8. Listar Garantías (`GET /sales/warranties`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` (`VENDEDOR` y `TECNICO` acotados a su `locationId`)
+- **Query Params:** `type`, `locationId`, `search`, `startDate`, `endDate`, `page`, `limit`.
+
+### 9. Resolver Equipo en Estado `EN_GARANTIA` (`PATCH /sales/warranties/items/:hardwareItemId/resolve`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
+- **Body (`application/json`):** `{ "resolution": "REINGRESO_STOCK" | "DE_BAJA", "locationId"?: "UUID (obligatorio en REINGRESO_STOCK)", "notes": "string" }`
+- **Respuesta Exitosa (`200 OK`):** `HardwareItemResponseDto` actualizado a `EN_STOCK` (`+1` en `QuantityStock`) o `DE_BAJA`.
+
+### 10. Listar Vendedores Elegibles para POS (`GET /sales/sellers`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
+- **Query Params:** `locationId` *(opcional, UUIDv4)* para filtrar vendedores asignados a una sede específica.
+- **Respuesta Exitosa (`200 OK`):** Lista ordenada alfabéticamente de usuarios activos con rol `VENDEDOR`, `ENCARGADO_ALMACEN` o `ADMIN` (`{ id, name, role, locationId, locationName }`).
+
+---
+
+## 5.1. Endpoints por Módulo (Fase 3.1: Kits de Regalo — `Gift Kits`)
+
+Permite crear plantillas reutilizables de regalos compuestos por productos del catálogo maestro (`ProductCatalog`) para expandirlos en un clic dentro del POS con `isGift: true` y `unitPrice: 0`.
+
+### 1. Crear Kit de Regalo (`POST /gift-kits`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
+- **Body (`application/json`):**
+  - `name`: `string` (obligatorio, único case-insensitive)
+  - `description?`: `string | null`
+  - `active?`: `boolean` (default `true`)
+  - `items`: `Array<{ catalogId: UUIDv4, quantity: number }>` (mínimo 1 ítem, `quantity >= 1`, sin `catalogId` duplicados; todos los productos deben existir y estar `active: true`)
+- **Respuesta Exitosa (`201 Created`):**
+  ```json
+  {
+    "id": "uuid",
+    "name": "Kit Laptop Básico",
+    "description": "Funda 15.6\" + Mouse inalámbrico",
+    "active": true,
+    "createdAt": "2026-12-12T15:00:00.000Z",
+    "updatedAt": "2026-12-12T15:00:00.000Z",
+    "items": [
+      {
+        "id": "uuid",
+        "catalogId": "uuid",
+        "sku": "LOG-M170-GR",
+        "brand": "Logitech",
+        "model": "M170",
+        "categoryName": "MOUSE",
+        "isSerialized": false,
+        "catalogActive": true,
+        "quantity": 1
+      }
+    ]
+  }
+  ```
+- **Códigos de Error:** `400 Bad Request`, `404 Not Found`, `409 Conflict` (nombre duplicado).
+
+### 2. Listar Kits de Regalo (`GET /gift-kits`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`
+- **Query Params:** `active` *(opcional, boolean)*, `search` *(opcional, string)*.
+- **Ordenamiento:** Si se omite `active`, ordena activos arriba e inactivos abajo (`active: desc`, `name: asc`).
+- **Respuesta Exitosa (`200 OK`):** `GiftKitResponseDto[]`.
+
+### 3. Consultar Detalle de Kit de Regalo (`GET /gift-kits/:id`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`
+- **Parámetros de Ruta:** `:id` (UUIDv4)
+- **Respuesta Exitosa (`200 OK`):** `GiftKitResponseDto`.
+
+### 4. Actualizar Kit de Regalo (`PATCH /gift-kits/:id`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
+- **Parámetros de Ruta:** `:id` (UUIDv4)
+- **Body (`application/json`):** `{ "name"?: string, "description"?: string | null, "active"?: boolean, "items"?: Array<{ catalogId: UUIDv4, quantity: number }> }` (si se envía `items`, reemplaza atómicamente los ítems dentro de una transacción).
+- **Respuesta Exitosa (`200 OK`):** `GiftKitResponseDto`.
+
+---
+
+## 6. Resumen Rápido de Rutas para Frontend
 
 | Método | Endpoint | Roles Permitidos | Título / Acción en Frontend |
 | :---: | :--- | :--- | :--- |
@@ -1573,7 +1770,7 @@ Obtiene el detalle completo de una guía de distribución directa por su UUID o 
 | `GET` | `/auth/me` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | **Mi Perfil Oficial**: Datos del usuario logueado con puesto asignado |
 | `GET` | `/auth/profile` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Alias compatible de `GET /auth/me` |
 | `POST` | `/users` | `ADMIN` | Modal / Formulario de Nuevo Personal con asignación de puesto |
-| `GET` | `/users` | `ADMIN` | Tabla de Personal con puestos asignados |
+| `GET` | `/users` | `ADMIN`, `ENCARGADO_ALMACEN` | Tabla de Personal / Selector de vendedores con puestos asignados |
 | `PATCH`| `/users/me` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Actualizar datos propios (nombre, correo, clave) |
 | `PATCH`| `/users/:id` | `ADMIN` | Editar Rol / Reasignar Puesto / Desactivar Usuario |
 | `POST` | `/locations` | `ADMIN` | Crear Puesto o Almacén |
@@ -1617,9 +1814,25 @@ Obtiene el detalle completo de una guía de distribución directa por su UUID o 
 | `POST` | `/transfers/direct` | `ADMIN`, `ENCARGADO_ALMACEN` | **Traslado Directo Inmediato** (Almacén Central <-> Puesto) con empresa |
 | `GET` | `/transfers` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Tabla de Guías de Distribución con Filtros y Ámbito de Puesto |
 | `GET` | `/transfers/:id` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Detalle de Guía de Distribución por UUID o Código `TR-XXXXXX` |
+| **Fase 3: Ventas, Garantías (POS) y Pases de Terceros (M2)** | | | |
+| `GET` | `/sales/sellers` | `ADMIN`, `ENCARGADO_ALMACEN` | Selector de vendedores activos elegibles para el POS (`?locationId=` opcional) |
+| `POST` | `/sales` | `ADMIN`, `ENCARGADO_ALMACEN` | Emitir venta presencial multi-ubicación (propios, regalos, upgrades y pases) |
+| `GET` | `/sales` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Listar ventas con búsqueda por comprobante, serie o cliente |
+| `GET` | `/sales/third-party-passes` | `ADMIN`, `ENCARGADO_ALMACEN` | Bandeja de cuentas por pagar de pases de terceros |
+| `PATCH` | `/sales/third-party-passes/:saleItemId/pay` | `ADMIN`, `ENCARGADO_ALMACEN` | Liquidar / marcar pase de tercero como pagado |
+| `POST` | `/sales/warranties` | `ADMIN`, `ENCARGADO_ALMACEN` | Procesar devolución total o cambio por otro equipo |
+| `GET` | `/sales/warranties` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Listar garantías registradas (`GAR-XXXXXX`) |
+| `PATCH` | `/sales/warranties/items/:hardwareItemId/resolve` | `ADMIN`, `ENCARGADO_ALMACEN` | Reingresar a stock o dar de baja equipo en garantía |
+| `GET` | `/sales/:id` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Detalle completo de venta por UUID o `receiptNumber` (`?companyId=` opcional) |
+| `GET` | `/sales/:id/receipt` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Comprobante estructurado SUNAT-ready para impresión térmica |
+| **Fase 3.1: Kits de Regalo (`Gift Kits`)** | | | |
+| `POST` | `/gift-kits` | `ADMIN`, `ENCARGADO_ALMACEN` | Crear kit de regalo reutilizable con ítems del catálogo |
+| `GET` | `/gift-kits` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Listar kits de regalo con ítems expandidos (`?active=`, `?search=`) |
+| `GET` | `/gift-kits/:id` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Detalle de un kit de regalo por UUIDv4 |
+| `PATCH` | `/gift-kits/:id` | `ADMIN`, `ENCARGADO_ALMACEN` | Editar nombre, descripción, estado o ítems del kit |
 
 ---
 
 > [!NOTE]
-> **Actualizado hasta: Fase 1.6 (Auditoría de BD, Rendimiento en Catálogo, Fechas de Etiquetas y Edición Completa) y Fase 2 (Distribución Directa de Almacén — M3)**
-> Este documento cubre exhaustivamente todos los contratos del Core (Fase 0), Inventario Multi-Empresa (Fase 1 y 1.5) y Logística Interna / Distribución de Almacén (Fase 2). Los contratos de Ventas/POS y Facturación y Servicio Técnico/Taller serán incorporados en las fases subsecuentes.
+> **Actualizado hasta: Fase 3.1 (Kits de Regalo y Ajustes de Etiquetas Térmicas)**
+> Este documento cubre exhaustivamente todos los contratos del Core (Fase 0), Inventario Multi-Empresa (Fase 1, 1.5 y 1.6), Logística Interna / Distribución de Almacén (Fase 2) y Ventas/Garantías POS (Fase 3). Los contratos de Servicio Técnico/Taller y Cierre de Caja serán incorporados en las fases subsecuentes.

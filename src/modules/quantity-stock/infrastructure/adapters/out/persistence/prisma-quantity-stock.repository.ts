@@ -202,7 +202,43 @@ export class PrismaQuantityStockRepository implements QuantityStockRepositoryPor
     options?: QuantityStockUpsertOptions,
   ): Promise<QuantityStockEntity> {
     const client = this.getClient(tx);
+
+    if (incrementBy < 0) {
+      const decrementAbs = Math.abs(incrementBy);
+      const updated = await client.quantityStock.updateMany({
+        where: {
+          catalogId,
+          locationId,
+          companyId,
+          quantity: { gte: decrementAbs },
+        },
+        data: {
+          quantity: { increment: incrementBy },
+        },
+      });
+
+      if (updated.count === 0) {
+        throw new Error(
+          `Stock insuficiente o inexistente para descontar ${decrementAbs} unidad(es) (catalogId=${catalogId}, locationId=${locationId}, companyId=${companyId})`,
+        );
+      }
+
+      const found = await this.findByCatalogLocationAndCompany(
+        catalogId,
+        locationId,
+        companyId,
+        tx,
+      );
+      if (!found) {
+        throw new Error('QuantityStock record disappeared after decrement');
+      }
+      return found;
+    }
+
     const now = new Date();
+    const resolvedPriceForUpdate =
+      purchasePrice !== undefined && purchasePrice !== null ? purchasePrice : undefined;
+
     const upserted = await client.quantityStock.upsert({
       where: {
         catalogId_locationId_companyId: {
@@ -221,7 +257,7 @@ export class PrismaQuantityStockRepository implements QuantityStockRepositoryPor
       },
       update: {
         quantity: { increment: incrementBy },
-        purchasePrice: purchasePrice !== undefined ? purchasePrice : undefined,
+        purchasePrice: resolvedPriceForUpdate,
         ...(options?.markInbound ? { lastInboundAt: now } : {}),
       },
     });
