@@ -20,6 +20,7 @@ import { PayThirdPartyPassUseCase } from './application/use-cases/pay-third-part
 import { CreateWarrantyUseCase } from './application/use-cases/create-warranty.use-case';
 import { GetWarrantiesUseCase } from './application/use-cases/get-warranties.use-case';
 import { ResolveWarrantyItemUseCase } from './application/use-cases/resolve-warranty-item.use-case';
+import { GetSellersUseCase } from './application/use-cases/get-sellers.use-case';
 import { SalesController } from './infrastructure/adapters/in/http/sales.controller';
 
 @Module({
@@ -42,6 +43,7 @@ import { SalesController } from './infrastructure/adapters/in/http/sales.control
     CreateWarrantyUseCase,
     GetWarrantiesUseCase,
     ResolveWarrantyItemUseCase,
+    GetSellersUseCase,
     {
       provide: SALE_REPOSITORY,
       useClass: PrismaSaleRepository,

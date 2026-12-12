@@ -343,4 +343,37 @@ describe('CreateSaleUseCase', () => {
       ),
     ).rejects.toThrow(BadRequestException);
   });
+
+  it('agrupa decrementos de QuantityStock cuando se venden múltiples serializados del mismo modelo, ubicación y empresa', async () => {
+    const hw1 = new HardwareItemEntity('hw-1', 'SN-01', 'cat-laptop', 'loc-central', 'comp-a', 'EN_STOCK');
+    const hw2 = new HardwareItemEntity('hw-2', 'SN-02', 'cat-laptop', 'loc-central', 'comp-a', 'EN_STOCK');
+    mockHwRepo.findById.mockImplementation(async (id: string) => (id === 'hw-1' ? hw1 : hw2));
+
+    await useCase.execute(
+      {
+        receiptType: 'BOLETA',
+        locationId: 'loc-puesto',
+        sellerUserId: 'user-seller',
+        customerDocType: 'SIN_DOC',
+        customerName: 'CLIENTES VARIOS',
+        paymentMethod: 'EFECTIVO',
+        items: [
+          { sourceLocationId: 'loc-central', hardwareItemId: 'hw-1', unitPrice: 2500 },
+          { sourceLocationId: 'loc-central', hardwareItemId: 'hw-2', unitPrice: 2500 },
+        ],
+      },
+      { id: 'user-enc', role: 'ENCARGADO_ALMACEN' },
+    );
+
+    expect(mockHwRepo.update).toHaveBeenCalledTimes(2);
+    expect(mockQsRepo.upsert).toHaveBeenCalledTimes(1);
+    expect(mockQsRepo.upsert).toHaveBeenCalledWith(
+      'cat-laptop',
+      'loc-central',
+      'comp-a',
+      -2,
+      undefined,
+      expect.anything(),
+    );
+  });
 });

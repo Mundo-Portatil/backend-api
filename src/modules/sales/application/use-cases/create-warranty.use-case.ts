@@ -86,20 +86,31 @@ export class CreateWarrantyUseCase {
       }
     }
 
-    const warrantyLocation = await this.locationRepository.findById(dto.locationId);
+    const [warrantyLocation, code, replacementPrefetched] = await Promise.all([
+      this.locationRepository.findById(dto.locationId),
+      this.generateUniqueCode(),
+      dto.type === 'CAMBIO_EQUIPO' && dto.replacementSale
+        ? this.createSaleUseCase.validateAndPrefetchContext(dto.replacementSale)
+        : Promise.resolve(undefined),
+    ]);
+
     if (!warrantyLocation || !warrantyLocation.active) {
       throw new BadRequestException(
         'La ubicación de recepción de garantía no existe o está inactiva',
       );
     }
 
-    const code = await this.generateUniqueCode();
     let replacementSaleDto: SaleDetailResponseDto | null = null;
     const affectedHardwareIds: string[] = [];
     const affectedSerials: string[] = [];
 
     const savedWarranty = await this.transactionManager.runInTransaction(async (tx) => {
-      const originalSale = await this.saleRepository.findById(dto.originalSaleId, tx);
+      const [originalSale, existingWarranty, returnedHw] = await Promise.all([
+        this.saleRepository.findById(dto.originalSaleId, tx),
+        this.warrantyRepository.findByOriginalSaleId(dto.originalSaleId, tx),
+        this.hardwareItemRepository.findById(dto.returnedHardwareItemId, undefined, tx),
+      ]);
+
       if (!originalSale) {
         throw new NotFoundException(
           `Comprobante original con ID "${dto.originalSaleId}" no encontrado`,
@@ -110,11 +121,6 @@ export class CreateWarrantyUseCase {
           `El comprobante ${originalSale.receiptNumber} ya se encuentra anulado`,
         );
       }
-
-      const existingWarranty = await this.warrantyRepository.findByOriginalSaleId(
-        originalSale.id,
-        tx,
-      );
       if (existingWarranty) {
         throw new ConflictException(
           `El comprobante ${originalSale.receiptNumber} ya tiene registrada la garantía ${existingWarranty.code}`,
@@ -130,11 +136,6 @@ export class CreateWarrantyUseCase {
         );
       }
 
-      const returnedHw = await this.hardwareItemRepository.findById(
-        dto.returnedHardwareItemId,
-        undefined,
-        tx,
-      );
       if (!returnedHw) {
         throw new NotFoundException(
           `Equipo con ID "${dto.returnedHardwareItemId}" no encontrado`,
@@ -146,16 +147,17 @@ export class CreateWarrantyUseCase {
         );
       }
 
-      // 1. Anular venta original
+      // 1. Anular venta original y pasar equipo devuelto a EN_GARANTIA en paralelo
       const voidedSale = originalSale.void(
         `Garantía ${code} (${dto.type}): ${dto.reason.trim()}`,
         user.id,
       );
-      await this.saleRepository.updateVoidStatus(voidedSale, tx);
-
-      // 2. Pasar equipo devuelto a EN_GARANTIA (NO incrementa QuantityStock)
       const inWarrantyHw = returnedHw.markInWarranty(warrantyLocation.id);
-      await this.hardwareItemRepository.update(inWarrantyHw, tx);
+
+      await Promise.all([
+        this.saleRepository.updateVoidStatus(voidedSale, tx),
+        this.hardwareItemRepository.update(inWarrantyHw, tx),
+      ]);
       affectedHardwareIds.push(returnedHw.id);
       affectedSerials.push(returnedHw.serialNumber);
 
@@ -230,6 +232,7 @@ export class CreateWarrantyUseCase {
           dto.replacementSale,
           user.id,
           originalSale.id,
+          replacementPrefetched,
         );
         replacementSaleId = replacementResult.sale.id;
         replacementTotalAmount = replacementResult.sale.totalAmount;

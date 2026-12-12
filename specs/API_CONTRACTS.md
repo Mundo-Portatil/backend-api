@@ -1,4 +1,4 @@
-# Guía Oficial de Contratos de API — Backend "Mundo Portátil"
+# Guía Oficial de Contratos de API — Backend "Mundo Portátiles"
 
 Este documento constituye el contrato de integración oficial para el equipo de **Frontend** (Web y Móvil). Cualquier comunicación cliente-servidor debe apegarse estrictamente a las especificaciones, rutas, tipos de datos y formatos descritos en esta guía.
 
@@ -159,7 +159,7 @@ Recupera los datos del usuario autenticado a partir del token JWT enviado en el 
 
 ### Módulo: Personal y Usuarios (`Users`)
 
-> **Control de Acceso:** Los endpoints de gestión general de usuarios (`POST /users`, `GET /users`, `PATCH /users/:id`) requieren rol `ADMIN`. El endpoint de actualización de perfil propio (`PATCH /users/me`) está habilitado para todos los colaboradores autenticados (`ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`).
+> **Control de Acceso:** Los endpoints de creación y edición de usuarios (`POST /users`, `PATCH /users/:id`) requieren rol `ADMIN`. La consulta general de personal (`GET /users`) está habilitada para `ADMIN` y `ENCARGADO_ALMACEN` (para asignación de vendedores en el POS; jamás expone contraseñas). El endpoint de actualización de perfil propio (`PATCH /users/me`) está habilitado para todos los colaboradores autenticados (`ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`).
 > 
 > **Reglas de Asignación de Ubicación por Rol:**
 > - `ADMIN`: `locationId = null` (no opera ningún puesto en particular).
@@ -221,7 +221,7 @@ Crea un nuevo usuario en el sistema, valida su asignación de puesto físico, en
 Obtiene la lista de todos los usuarios registrados, con sus puestos asignados, ordenados por fecha de creación descendente (`createdAt: desc`).
 
 - **Método y Ruta:** `GET /users`
-- **Roles Permitidos:** `ADMIN`
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
 - **Parámetros de Ruta:** Ninguno
 - **Query Params:** Ninguno
 - **Body de Entrada:** Ninguno
@@ -1698,6 +1698,67 @@ Obtiene el detalle completo de una guía de distribución directa por su UUID o 
 - **Body (`application/json`):** `{ "resolution": "REINGRESO_STOCK" | "DE_BAJA", "locationId"?: "UUID (obligatorio en REINGRESO_STOCK)", "notes": "string" }`
 - **Respuesta Exitosa (`200 OK`):** `HardwareItemResponseDto` actualizado a `EN_STOCK` (`+1` en `QuantityStock`) o `DE_BAJA`.
 
+### 10. Listar Vendedores Elegibles para POS (`GET /sales/sellers`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
+- **Query Params:** `locationId` *(opcional, UUIDv4)* para filtrar vendedores asignados a una sede específica.
+- **Respuesta Exitosa (`200 OK`):** Lista ordenada alfabéticamente de usuarios activos con rol `VENDEDOR`, `ENCARGADO_ALMACEN` o `ADMIN` (`{ id, name, role, locationId, locationName }`).
+
+---
+
+## 5.1. Endpoints por Módulo (Fase 3.1: Kits de Regalo — `Gift Kits`)
+
+Permite crear plantillas reutilizables de regalos compuestos por productos del catálogo maestro (`ProductCatalog`) para expandirlos en un clic dentro del POS con `isGift: true` y `unitPrice: 0`.
+
+### 1. Crear Kit de Regalo (`POST /gift-kits`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
+- **Body (`application/json`):**
+  - `name`: `string` (obligatorio, único case-insensitive)
+  - `description?`: `string | null`
+  - `active?`: `boolean` (default `true`)
+  - `items`: `Array<{ catalogId: UUIDv4, quantity: number }>` (mínimo 1 ítem, `quantity >= 1`, sin `catalogId` duplicados; todos los productos deben existir y estar `active: true`)
+- **Respuesta Exitosa (`201 Created`):**
+  ```json
+  {
+    "id": "uuid",
+    "name": "Kit Laptop Básico",
+    "description": "Funda 15.6\" + Mouse inalámbrico",
+    "active": true,
+    "createdAt": "2026-12-12T15:00:00.000Z",
+    "updatedAt": "2026-12-12T15:00:00.000Z",
+    "items": [
+      {
+        "id": "uuid",
+        "catalogId": "uuid",
+        "sku": "LOG-M170-GR",
+        "brand": "Logitech",
+        "model": "M170",
+        "categoryName": "MOUSE",
+        "isSerialized": false,
+        "catalogActive": true,
+        "quantity": 1
+      }
+    ]
+  }
+  ```
+- **Códigos de Error:** `400 Bad Request`, `404 Not Found`, `409 Conflict` (nombre duplicado).
+
+### 2. Listar Kits de Regalo (`GET /gift-kits`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`
+- **Query Params:** `active` *(opcional, boolean)*, `search` *(opcional, string)*.
+- **Ordenamiento:** Si se omite `active`, ordena activos arriba e inactivos abajo (`active: desc`, `name: asc`).
+- **Respuesta Exitosa (`200 OK`):** `GiftKitResponseDto[]`.
+
+### 3. Consultar Detalle de Kit de Regalo (`GET /gift-kits/:id`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`
+- **Parámetros de Ruta:** `:id` (UUIDv4)
+- **Respuesta Exitosa (`200 OK`):** `GiftKitResponseDto`.
+
+### 4. Actualizar Kit de Regalo (`PATCH /gift-kits/:id`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
+- **Parámetros de Ruta:** `:id` (UUIDv4)
+- **Body (`application/json`):** `{ "name"?: string, "description"?: string | null, "active"?: boolean, "items"?: Array<{ catalogId: UUIDv4, quantity: number }> }` (si se envía `items`, reemplaza atómicamente los ítems dentro de una transacción).
+- **Respuesta Exitosa (`200 OK`):** `GiftKitResponseDto`.
+
 ---
 
 ## 6. Resumen Rápido de Rutas para Frontend
@@ -1709,7 +1770,7 @@ Obtiene el detalle completo de una guía de distribución directa por su UUID o 
 | `GET` | `/auth/me` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | **Mi Perfil Oficial**: Datos del usuario logueado con puesto asignado |
 | `GET` | `/auth/profile` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Alias compatible de `GET /auth/me` |
 | `POST` | `/users` | `ADMIN` | Modal / Formulario de Nuevo Personal con asignación de puesto |
-| `GET` | `/users` | `ADMIN` | Tabla de Personal con puestos asignados |
+| `GET` | `/users` | `ADMIN`, `ENCARGADO_ALMACEN` | Tabla de Personal / Selector de vendedores con puestos asignados |
 | `PATCH`| `/users/me` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Actualizar datos propios (nombre, correo, clave) |
 | `PATCH`| `/users/:id` | `ADMIN` | Editar Rol / Reasignar Puesto / Desactivar Usuario |
 | `POST` | `/locations` | `ADMIN` | Crear Puesto o Almacén |
@@ -1754,6 +1815,7 @@ Obtiene el detalle completo de una guía de distribución directa por su UUID o 
 | `GET` | `/transfers` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Tabla de Guías de Distribución con Filtros y Ámbito de Puesto |
 | `GET` | `/transfers/:id` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Detalle de Guía de Distribución por UUID o Código `TR-XXXXXX` |
 | **Fase 3: Ventas, Garantías (POS) y Pases de Terceros (M2)** | | | |
+| `GET` | `/sales/sellers` | `ADMIN`, `ENCARGADO_ALMACEN` | Selector de vendedores activos elegibles para el POS (`?locationId=` opcional) |
 | `POST` | `/sales` | `ADMIN`, `ENCARGADO_ALMACEN` | Emitir venta presencial multi-ubicación (propios, regalos, upgrades y pases) |
 | `GET` | `/sales` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Listar ventas con búsqueda por comprobante, serie o cliente |
 | `GET` | `/sales/third-party-passes` | `ADMIN`, `ENCARGADO_ALMACEN` | Bandeja de cuentas por pagar de pases de terceros |
@@ -1763,9 +1825,14 @@ Obtiene el detalle completo de una guía de distribución directa por su UUID o 
 | `PATCH` | `/sales/warranties/items/:hardwareItemId/resolve` | `ADMIN`, `ENCARGADO_ALMACEN` | Reingresar a stock o dar de baja equipo en garantía |
 | `GET` | `/sales/:id` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Detalle completo de venta por UUID o `receiptNumber` (`?companyId=` opcional) |
 | `GET` | `/sales/:id/receipt` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Comprobante estructurado SUNAT-ready para impresión térmica |
+| **Fase 3.1: Kits de Regalo (`Gift Kits`)** | | | |
+| `POST` | `/gift-kits` | `ADMIN`, `ENCARGADO_ALMACEN` | Crear kit de regalo reutilizable con ítems del catálogo |
+| `GET` | `/gift-kits` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Listar kits de regalo con ítems expandidos (`?active=`, `?search=`) |
+| `GET` | `/gift-kits/:id` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Detalle de un kit de regalo por UUIDv4 |
+| `PATCH` | `/gift-kits/:id` | `ADMIN`, `ENCARGADO_ALMACEN` | Editar nombre, descripción, estado o ítems del kit |
 
 ---
 
 > [!NOTE]
-> **Actualizado hasta: Fase 3 (Módulo de Ventas, Garantías POS, Pases de Terceros y Ajustes de Catálogo)**
+> **Actualizado hasta: Fase 3.1 (Kits de Regalo y Ajustes de Etiquetas Térmicas)**
 > Este documento cubre exhaustivamente todos los contratos del Core (Fase 0), Inventario Multi-Empresa (Fase 1, 1.5 y 1.6), Logística Interna / Distribución de Almacén (Fase 2) y Ventas/Garantías POS (Fase 3). Los contratos de Servicio Técnico/Taller y Cierre de Caja serán incorporados en las fases subsecuentes.

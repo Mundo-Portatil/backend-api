@@ -201,6 +201,7 @@ model ProductCatalog {
   quantityStocks       QuantityStock[]
   transferItems        InternalTransferItem[]
   saleItems            SaleItem[]
+  giftKitItems         GiftKitItem[]
 
   @@index([categoryId, active])
   @@map("product_catalog")
@@ -385,6 +386,34 @@ model WarrantyReturn {
   @@index([locationId, createdAt])
   @@index([returnedHardwareItemId])
   @@map("warranty_returns")
+}
+
+model GiftKit {
+  id          String        @id @default(uuid())
+  name        String        @unique
+  description String?
+  active      Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  items       GiftKitItem[]
+
+  @@index([active, name])
+  @@map("gift_kits")
+}
+
+model GiftKitItem {
+  id        String         @id @default(uuid())
+  giftKitId String
+  catalogId String
+  quantity  Int            @default(1)
+
+  giftKit   GiftKit        @relation(fields: [giftKitId], references: [id], onDelete: Cascade)
+  catalog   ProductCatalog @relation(fields: [catalogId], references: [id])
+
+  @@unique([giftKitId, catalogId])
+  @@index([catalogId])
+  @@map("gift_kit_items")
 }
 
 // ==========================================

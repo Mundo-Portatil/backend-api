@@ -17,10 +17,13 @@ import type { CatalogRepositoryPort } from '../../../catalog/domain/ports/out/ca
 import type { CatalogItemEntity } from '../../../catalog/domain/entities/catalog-item.entity';
 import { COMPANY_REPOSITORY } from '../../../companies/domain/ports/out/company-repository.port';
 import type { CompanyRepositoryPort } from '../../../companies/domain/ports/out/company-repository.port';
+import type { CompanyEntity } from '../../../companies/domain/entities/company.entity';
 import { LOCATION_REPOSITORY } from '../../../locations/domain/ports/out/location-repository.port';
 import type { LocationRepositoryPort } from '../../../locations/domain/ports/out/location-repository.port';
+import type { LocationEntity } from '../../../locations/domain/entities/location.entity';
 import { USER_REPOSITORY } from '../../../users/domain/ports/out/user-repository.port';
 import type { UserRepositoryPort } from '../../../users/domain/ports/out/user-repository.port';
+import type { UserEntity } from '../../../users/domain/entities/user.entity';
 import { TRANSACTION_MANAGER_PORT } from '../../../../shared/domain/ports/transaction-manager.port';
 import type { TransactionManagerPort } from '../../../../shared/domain/ports/transaction-manager.port';
 import { AUDIT_LOG_PORT } from '../../../../shared/domain/ports/audit-log.port';
@@ -42,6 +45,13 @@ export interface SaleCreationResult {
   hardwareItemIds: string[];
   serials: string[];
   thirdPartyPassCount: number;
+}
+
+export interface SalePrefetchedContext {
+  locationsById: Map<string, LocationEntity>;
+  seller: UserEntity;
+  catalogsById: Map<string, CatalogItemEntity>;
+  companiesById: Map<string, CompanyEntity>;
 }
 
 @Injectable()
@@ -78,8 +88,11 @@ export class CreateSaleUseCase {
       );
     }
 
+    // Validar y precargar referencias de solo lectura en paralelo ANTES de abrir la transacción
+    const prefetched = await this.validateAndPrefetchContext(dto);
+
     const created = await this.transactionManager.runInTransaction((tx) =>
-      this.executeWithinTransaction(tx, dto, user.id, null),
+      this.executeWithinTransaction(tx, dto, user.id, null, prefetched),
     );
 
     await this.auditLogPort.record({
@@ -104,60 +117,22 @@ export class CreateSaleUseCase {
     return toSaleDetailDto(created.sale);
   }
 
-  async executeWithinTransaction(
-    tx: unknown,
+  async validateAndPrefetchContext(
     dto: CreateSaleCommandDto,
-    registeredByUserId: string,
-    originalSaleId: string | null = null,
-  ): Promise<SaleCreationResult> {
+  ): Promise<SalePrefetchedContext> {
     if (!dto.items || dto.items.length === 0) {
       throw new BadRequestException('La venta debe incluir al menos un ítem');
     }
 
     this.validateCustomerDocument(dto);
 
-    const saleLocation = await this.locationRepository.findById(dto.locationId);
-    if (!saleLocation || !saleLocation.active) {
-      throw new BadRequestException('La ubicación de venta no existe o se encuentra inactiva');
-    }
+    const locationIds = new Set<string>([dto.locationId]);
+    const catalogIds = new Set<string>();
+    const companyIds = new Set<string>();
 
-    const seller = await this.userRepository.findById(dto.sellerUserId);
-    if (!seller || !seller.active) {
-      throw new BadRequestException('El vendedor asignado no existe o se encuentra inactivo');
-    }
-    if (
-      seller.role !== 'VENDEDOR' &&
-      seller.role !== 'ENCARGADO_ALMACEN' &&
-      seller.role !== 'ADMIN'
-    ) {
-      throw new BadRequestException(
-        `El usuario "${seller.name}" tiene rol ${seller.role} y no puede figurar como vendedor`,
-      );
-    }
-
-    const ownCompanyIds = new Set<string>();
     if (dto.companyId) {
-      ownCompanyIds.add(dto.companyId);
+      companyIds.add(dto.companyId);
     }
-
-    const seenHardwareIds = new Set<string>();
-    const serializedActions: Array<{
-      line: CreateSaleItemCommandDto;
-      hardwareItem: HardwareItemEntity;
-      catalog: CatalogItemEntity;
-      sourceLocationName: string;
-    }> = [];
-
-    const quantitativeActions: Array<{
-      line: CreateSaleItemCommandDto;
-      catalog: CatalogItemEntity;
-      companyId: string;
-      quantityStockId: string;
-      sourceLocationName: string;
-    }> = [];
-
-    const thirdPartyLines: CreateSaleItemCommandDto[] = [];
-    const quantitativeDemand = new Map<string, { requested: number; available: number }>();
 
     for (const line of dto.items) {
       if (line.unitPrice < 0) {
@@ -178,7 +153,6 @@ export class CreateSaleUseCase {
         if (line.passAgreedCost !== undefined && line.passAgreedCost < 0) {
           throw new BadRequestException('passAgreedCost no puede ser negativo');
         }
-        thirdPartyLines.push(line);
         continue;
       }
 
@@ -187,13 +161,111 @@ export class CreateSaleUseCase {
           'Cada producto propio debe indicar su ubicación de descuento (sourceLocationId)',
         );
       }
-      const sourceLoc = await this.locationRepository.findById(line.sourceLocationId);
-      if (!sourceLoc || !sourceLoc.active) {
+      locationIds.add(line.sourceLocationId);
+
+      if (!line.hardwareItemId && !line.catalogId) {
         throw new BadRequestException(
-          `La ubicación origen "${line.sourceLocationId}" no existe o está inactiva`,
+          'Cada producto propio debe especificar hardwareItemId o catalogId',
         );
       }
+      if (line.catalogId) {
+        catalogIds.add(line.catalogId);
+      }
+      if (line.companyId) {
+        companyIds.add(line.companyId);
+      }
+    }
 
+    const [locationsList, seller, catalogsList, companiesList] = await Promise.all([
+      Promise.all(Array.from(locationIds).map((id) => this.locationRepository.findById(id))),
+      this.userRepository.findById(dto.sellerUserId),
+      Promise.all(Array.from(catalogIds).map((id) => this.catalogRepository.findById(id))),
+      Promise.all(Array.from(companyIds).map((id) => this.companyRepository.findById(id))),
+    ]);
+
+    const locationsById = new Map<string, LocationEntity>();
+    const locationIdList = Array.from(locationIds);
+    locationIdList.forEach((id, idx) => {
+      const loc = locationsList[idx];
+      if (loc) {
+        locationsById.set(id, loc);
+      }
+    });
+
+    const saleLocation = locationsById.get(dto.locationId);
+    if (!saleLocation || !saleLocation.active) {
+      throw new BadRequestException('La ubicación de venta no existe o se encuentra inactiva');
+    }
+
+    for (const id of locationIdList) {
+      if (id === dto.locationId) continue;
+      const sourceLoc = locationsById.get(id);
+      if (!sourceLoc || !sourceLoc.active) {
+        throw new BadRequestException(
+          `La ubicación origen "${id}" no existe o está inactiva`,
+        );
+      }
+    }
+
+    if (!seller || !seller.active) {
+      throw new BadRequestException('El vendedor asignado no existe o se encuentra inactivo');
+    }
+    if (
+      seller.role !== 'VENDEDOR' &&
+      seller.role !== 'ENCARGADO_ALMACEN' &&
+      seller.role !== 'ADMIN'
+    ) {
+      throw new BadRequestException(
+        `El usuario "${seller.name}" tiene rol ${seller.role} y no puede figurar como vendedor`,
+      );
+    }
+
+    const catalogsById = new Map<string, CatalogItemEntity>();
+    Array.from(catalogIds).forEach((id, idx) => {
+      const cat = catalogsList[idx];
+      if (cat) {
+        catalogsById.set(id, cat);
+      }
+    });
+
+    const companiesById = new Map<string, CompanyEntity>();
+    Array.from(companyIds).forEach((id, idx) => {
+      const comp = companiesList[idx];
+      if (comp) {
+        companiesById.set(id, comp);
+      }
+    });
+
+    return { locationsById, seller, catalogsById, companiesById };
+  }
+
+  async executeWithinTransaction(
+    tx: unknown,
+    dto: CreateSaleCommandDto,
+    registeredByUserId: string,
+    originalSaleId: string | null = null,
+    prefetchedContext?: SalePrefetchedContext,
+  ): Promise<SaleCreationResult> {
+    const context = prefetchedContext ?? (await this.validateAndPrefetchContext(dto));
+
+    const saleLocation = context.locationsById.get(dto.locationId)!;
+    const seller = context.seller;
+
+    const ownCompanyIds = new Set<string>();
+    if (dto.companyId) {
+      ownCompanyIds.add(dto.companyId);
+    }
+
+    const seenHardwareIds = new Set<string>();
+    const serializedLines: CreateSaleItemCommandDto[] = [];
+    const quantitativeLines: CreateSaleItemCommandDto[] = [];
+    const thirdPartyLines: CreateSaleItemCommandDto[] = [];
+
+    for (const line of dto.items) {
+      if (line.isThirdPartyPass) {
+        thirdPartyLines.push(line);
+        continue;
+      }
       if (line.hardwareItemId) {
         if (seenHardwareIds.has(line.hardwareItemId)) {
           throw new BadRequestException(
@@ -208,54 +280,95 @@ export class CreateSaleUseCase {
             'Los productos serializados siempre deben venderse con quantity = 1',
           );
         }
-
-        const hw = await this.hardwareItemRepository.findById(
-          line.hardwareItemId,
-          undefined,
-          tx,
-        );
-        if (!hw) {
-          throw new NotFoundException(
-            `Equipo serializado con ID "${line.hardwareItemId}" no encontrado`,
-          );
-        }
-        if (line.catalogId && hw.catalogId !== line.catalogId) {
-          throw new BadRequestException(
-            `El hardware ${hw.serialNumber} no corresponde al catalogId indicado`,
-          );
-        }
-        if (hw.status !== 'EN_STOCK') {
-          throw new BadRequestException(
-            `El equipo con serie ${hw.serialNumber} no está EN_STOCK (estado actual: ${hw.status})`,
-          );
-        }
-        if (hw.locationId !== line.sourceLocationId) {
-          throw new BadRequestException(
-            `El equipo con serie ${hw.serialNumber} no se encuentra en la ubicación de descuento indicada`,
-          );
-        }
-
-        const catalog = await this.catalogRepository.findById(hw.catalogId);
-        if (!catalog) {
-          throw new NotFoundException(`Catálogo "${hw.catalogId}" no encontrado`);
-        }
-
-        ownCompanyIds.add(hw.companyId);
-        serializedActions.push({
-          line,
-          hardwareItem: hw,
-          catalog,
-          sourceLocationName: sourceLoc.name,
-        });
+        serializedLines.push(line);
       } else if (line.catalogId) {
         const qty = line.quantity ?? 1;
         if (!Number.isInteger(qty) || qty <= 0) {
           throw new BadRequestException('La cantidad debe ser un entero positivo');
         }
+        quantitativeLines.push(line);
+      }
+    }
 
-        const catalog = await this.catalogRepository.findById(line.catalogId);
+    // 1. Cargar todos los HardwareItems en paralelo dentro de la tx
+    const hardwareItemsList = await Promise.all(
+      serializedLines.map((line) =>
+        this.hardwareItemRepository.findById(line.hardwareItemId!, undefined, tx),
+      ),
+    );
+
+    const serializedActions: Array<{
+      line: CreateSaleItemCommandDto;
+      hardwareItem: HardwareItemEntity;
+      catalog: CatalogItemEntity;
+      sourceLocationName: string;
+    }> = [];
+
+    const missingCatalogIds = new Set<string>();
+    hardwareItemsList.forEach((hw, idx) => {
+      const line = serializedLines[idx];
+      if (!hw) {
+        throw new NotFoundException(
+          `Equipo serializado con ID "${line.hardwareItemId}" no encontrado`,
+        );
+      }
+      if (line.catalogId && hw.catalogId !== line.catalogId) {
+        throw new BadRequestException(
+          `El hardware ${hw.serialNumber} no corresponde al catalogId indicado`,
+        );
+      }
+      if (hw.status !== 'EN_STOCK') {
+        throw new BadRequestException(
+          `El equipo con serie ${hw.serialNumber} no está EN_STOCK (estado actual: ${hw.status})`,
+        );
+      }
+      if (hw.locationId !== line.sourceLocationId) {
+        throw new BadRequestException(
+          `El equipo con serie ${hw.serialNumber} no se encuentra en la ubicación de descuento indicada`,
+        );
+      }
+      if (!context.catalogsById.has(hw.catalogId)) {
+        missingCatalogIds.add(hw.catalogId);
+      }
+    });
+
+    if (missingCatalogIds.size > 0) {
+      const missingCatalogs = await Promise.all(
+        Array.from(missingCatalogIds).map((id) => this.catalogRepository.findById(id)),
+      );
+      Array.from(missingCatalogIds).forEach((id, idx) => {
+        const cat = missingCatalogs[idx];
+        if (cat) {
+          context.catalogsById.set(id, cat);
+        }
+      });
+    }
+
+    hardwareItemsList.forEach((hw, idx) => {
+      const line = serializedLines[idx];
+      const item = hw!;
+      const catalog = context.catalogsById.get(item.catalogId);
+      if (!catalog) {
+        throw new NotFoundException(`Catálogo "${item.catalogId}" no encontrado`);
+      }
+      const sourceLoc = context.locationsById.get(line.sourceLocationId!)!;
+      ownCompanyIds.add(item.companyId);
+      serializedActions.push({
+        line,
+        hardwareItem: item,
+        catalog,
+        sourceLocationName: sourceLoc.name,
+      });
+    });
+
+    // 2. Validar y resolver líneas cuantitativas en paralelo
+    const quantitativeResolutionList = await Promise.all(
+      quantitativeLines.map(async (line) => {
+        const catalog = context.catalogsById.get(line.catalogId!);
         if (!catalog) {
-          throw new NotFoundException(`Producto de catálogo "${line.catalogId}" no encontrado`);
+          throw new NotFoundException(
+            `Producto de catálogo "${line.catalogId}" no encontrado`,
+          );
         }
         if (catalog.isSerialized) {
           throw new BadRequestException(
@@ -263,6 +376,7 @@ export class CreateSaleUseCase {
           );
         }
 
+        const sourceLoc = context.locationsById.get(line.sourceLocationId!)!;
         let resolvedCompanyId = line.companyId ?? dto.companyId;
         if (!resolvedCompanyId) {
           const candidates = await this.quantityStockRepository.findAll({
@@ -285,47 +399,57 @@ export class CreateSaleUseCase {
         }
 
         const stock = await this.quantityStockRepository.findByCatalogLocationAndCompany(
-          line.catalogId,
-          line.sourceLocationId,
+          line.catalogId!,
+          line.sourceLocationId!,
           resolvedCompanyId,
           tx,
         );
 
-        const demandKey = `${line.catalogId}|${line.sourceLocationId}|${resolvedCompanyId}`;
-        const prev = quantitativeDemand.get(demandKey) ?? {
-          requested: 0,
-          available: stock ? stock.quantity : 0,
-        };
-        const nextRequested = prev.requested + qty;
-        if (nextRequested > prev.available) {
-          throw new BadRequestException(
-            `Stock insuficiente para "${catalog.brand} ${catalog.model}" en ${sourceLoc.name}. Disponible: ${prev.available}, Requerido: ${nextRequested}`,
-          );
-        }
-        quantitativeDemand.set(demandKey, {
-          requested: nextRequested,
-          available: prev.available,
-        });
+        return { line, catalog, sourceLoc, resolvedCompanyId, stock };
+      }),
+    );
 
-        if (!stock) {
-          throw new BadRequestException(
-            `No existe stock registrado para "${catalog.brand} ${catalog.model}" en ${sourceLoc.name}`,
-          );
-        }
+    const quantitativeActions: Array<{
+      line: CreateSaleItemCommandDto;
+      catalog: CatalogItemEntity;
+      companyId: string;
+      quantityStockId: string;
+      sourceLocationName: string;
+    }> = [];
+    const quantitativeDemand = new Map<string, { requested: number; available: number }>();
 
-        ownCompanyIds.add(resolvedCompanyId);
-        quantitativeActions.push({
-          line,
-          catalog,
-          companyId: resolvedCompanyId,
-          quantityStockId: stock.id,
-          sourceLocationName: sourceLoc.name,
-        });
-      } else {
+    for (const res of quantitativeResolutionList) {
+      const qty = res.line.quantity ?? 1;
+      const demandKey = `${res.line.catalogId}|${res.line.sourceLocationId}|${res.resolvedCompanyId}`;
+      const prev = quantitativeDemand.get(demandKey) ?? {
+        requested: 0,
+        available: res.stock ? res.stock.quantity : 0,
+      };
+      const nextRequested = prev.requested + qty;
+      if (nextRequested > prev.available) {
         throw new BadRequestException(
-          'Cada producto propio debe especificar hardwareItemId o catalogId',
+          `Stock insuficiente para "${res.catalog.brand} ${res.catalog.model}" en ${res.sourceLoc.name}. Disponible: ${prev.available}, Requerido: ${nextRequested}`,
         );
       }
+      quantitativeDemand.set(demandKey, {
+        requested: nextRequested,
+        available: prev.available,
+      });
+
+      if (!res.stock) {
+        throw new BadRequestException(
+          `No existe stock registrado para "${res.catalog.brand} ${res.catalog.model}" en ${res.sourceLoc.name}`,
+        );
+      }
+
+      ownCompanyIds.add(res.resolvedCompanyId);
+      quantitativeActions.push({
+        line: res.line,
+        catalog: res.catalog,
+        companyId: res.resolvedCompanyId,
+        quantityStockId: res.stock.id,
+        sourceLocationName: res.sourceLoc.name,
+      });
     }
 
     if (ownCompanyIds.size > 1) {
@@ -342,7 +466,9 @@ export class CreateSaleUseCase {
       );
     }
 
-    const company = await this.companyRepository.findById(resolvedCompanyId, tx);
+    const company =
+      context.companiesById.get(resolvedCompanyId) ??
+      (await this.companyRepository.findById(resolvedCompanyId, tx));
     if (!company) {
       throw new NotFoundException(`Empresa con ID "${resolvedCompanyId}" no encontrada`);
     }
@@ -350,25 +476,33 @@ export class CreateSaleUseCase {
       throw new BadRequestException(`La empresa "${company.name}" se encuentra inactiva`);
     }
 
-    // Ejecutar descuentos atómicos de stock y construir SaleItemEntity[]
+    // 3. Agrupar descuentos de QuantityStock por tupla única (catalogId, locationId, companyId)
+    const stockDecrementGroups = new Map<
+      string,
+      { catalogId: string; locationId: string; companyId: string; amount: number }
+    >();
+
+    const addDecrement = (catalogId: string, locationId: string, companyId: string, qty: number) => {
+      const key = `${catalogId}|${locationId}|${companyId}`;
+      const existing = stockDecrementGroups.get(key);
+      if (existing) {
+        existing.amount += qty;
+      } else {
+        stockDecrementGroups.set(key, { catalogId, locationId, companyId, amount: qty });
+      }
+    };
+
     const saleItems: SaleItemEntity[] = [];
     const hardwareItemIds: string[] = [];
     const serials: string[] = [];
 
     for (const action of serializedActions) {
-      const soldHw = action.hardwareItem.markSold();
-      await this.hardwareItemRepository.update(soldHw, tx);
-
-      // Nunca alterar lastInboundAt ni purchasePrice en venta
-      await this.quantityStockRepository.upsert(
+      addDecrement(
         action.hardwareItem.catalogId,
         action.line.sourceLocationId!,
         action.hardwareItem.companyId,
-        -1,
-        undefined,
-        tx,
+        1,
       );
-
       hardwareItemIds.push(action.hardwareItem.id);
       serials.push(action.hardwareItem.serialNumber);
 
@@ -389,14 +523,7 @@ export class CreateSaleUseCase {
 
     for (const action of quantitativeActions) {
       const qty = action.line.quantity ?? 1;
-      await this.quantityStockRepository.upsert(
-        action.catalog.id,
-        action.line.sourceLocationId!,
-        action.companyId,
-        -qty,
-        undefined,
-        tx,
-      );
+      addDecrement(action.catalog.id, action.line.sourceLocationId!, action.companyId, qty);
 
       saleItems.push(
         SaleItemEntity.createOwn({
@@ -432,11 +559,29 @@ export class CreateSaleUseCase {
     this.validatePaymentBreakdown(dto, totalAmount);
 
     const series = SaleEntity.resolveSeries(dto.receiptType);
-    const correlative = await this.saleRepository.findNextCorrelative(
-      company.id,
-      series,
-      tx,
-    );
+
+    // Ejecutar en paralelo: actualización de HardwareItem + decrementos agrupados en QuantityStock + correlativo
+    const [, , correlative] = await Promise.all([
+      Promise.all(
+        serializedActions.map((action) =>
+          this.hardwareItemRepository.update(action.hardwareItem.markSold(), tx),
+        ),
+      ),
+      Promise.all(
+        Array.from(stockDecrementGroups.values()).map((g) =>
+          this.quantityStockRepository.upsert(
+            g.catalogId,
+            g.locationId,
+            g.companyId,
+            -g.amount,
+            undefined,
+            tx,
+          ),
+        ),
+      ),
+      this.saleRepository.findNextCorrelative(company.id, series, tx),
+    ]);
+
     const issuedAt = new Date();
     const sunatHash =
       dto.receiptType === 'NOTA_VENTA'

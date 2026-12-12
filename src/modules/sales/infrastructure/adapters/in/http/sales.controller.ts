@@ -31,6 +31,7 @@ import { PayThirdPartyPassUseCase } from '../../../../application/use-cases/pay-
 import { CreateWarrantyUseCase } from '../../../../application/use-cases/create-warranty.use-case';
 import { GetWarrantiesUseCase } from '../../../../application/use-cases/get-warranties.use-case';
 import { ResolveWarrantyItemUseCase } from '../../../../application/use-cases/resolve-warranty-item.use-case';
+import { GetSellersUseCase } from '../../../../application/use-cases/get-sellers.use-case';
 import { CreateSaleHttpDto } from './dto/create-sale.http-dto';
 import { QuerySalesHttpDto } from './dto/query-sales.http-dto';
 import { QuerySaleDetailHttpDto } from './dto/query-sale-detail.http-dto';
@@ -39,6 +40,7 @@ import { PayThirdPartyPassHttpDto } from './dto/pay-third-party-pass.http-dto';
 import { CreateWarrantyHttpDto } from './dto/create-warranty.http-dto';
 import { QueryWarrantiesHttpDto } from './dto/query-warranties.http-dto';
 import { ResolveWarrantyItemHttpDto } from './dto/resolve-warranty-item.http-dto';
+import { QuerySellersHttpDto } from './dto/query-sellers.http-dto';
 
 @ApiTags('Sales')
 @ApiBearerAuth()
@@ -55,6 +57,7 @@ export class SalesController {
     private readonly createWarrantyUseCase: CreateWarrantyUseCase,
     private readonly getWarrantiesUseCase: GetWarrantiesUseCase,
     private readonly resolveWarrantyItemUseCase: ResolveWarrantyItemUseCase,
+    private readonly getSellersUseCase: GetSellersUseCase,
   ) {}
 
   @Post()
@@ -87,6 +90,16 @@ export class SalesController {
     @CurrentUser() user: { id: string; role: Role; locationId: string | null },
   ) {
     return this.getSalesUseCase.execute(query, user);
+  }
+
+  @Get('sellers')
+  @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN)
+  @ApiOperation({
+    summary: 'Listar colaboradores activos elegibles como vendedores en POS (ADMIN o ENCARGADO_ALMACEN)',
+  })
+  @ApiResponse({ status: 200, description: 'Lista de vendedores activos' })
+  async findSellers(@Query() query: QuerySellersHttpDto) {
+    return this.getSellersUseCase.execute(query.locationId);
   }
 
   @Get('third-party-passes')

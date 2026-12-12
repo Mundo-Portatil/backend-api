@@ -119,6 +119,8 @@ describe('PrintModelBarcodeLabelsUseCase', () => {
 
     const labels = await useCase.execute({ catalogId: 'cat-1', copies: 1 });
 
+    expect(labels[0].barcodeValue).toBe('LOG-M170-GR');
+    expect(labels[0].companyName).toBe('Mundo Portátil S.A.C.');
     expect(labels[0].entryDate).toEqual(lastInboundAt);
     expect(labels[0].purchasePrice).toBe(28);
   });

@@ -34,6 +34,10 @@ export interface Company {
 - Los productos inactivos conservan el cálculo real de `totalStock`, `centralStock` y `puestosStock`.
 - Cuando se envía `?active=true` o `?active=false`, filtra estrictamente por ese estado.
 
+### 1.3. Selector de Vendedores (`GET /users` y nuevo `GET /sales/sellers`)
+- **`GET /users`:** Ahora permite el acceso a `ENCARGADO_ALMACEN` (además de `ADMIN`), manteniendo `POST /users` y `PATCH /users/:id` exclusivos de `ADMIN`. Así, si el frontend consulta `GET /users` como encargado de almacén, ya no recibirá `403 Forbidden`.
+- **`GET /sales/sellers` (Nuevo, recomendado para el POS):** Devuelve directamente los usuarios activos con rol `VENDEDOR`, `ENCARGADO_ALMACEN` o `ADMIN` ordenados por nombre (`{ id, name, role, locationId, locationName }`), con filtro opcional `?locationId=`.
+
 ---
 
 ## 2. Tipos e Interfaces TypeScript para Fase 3 (`Sales`)

@@ -58,6 +58,7 @@ describe('CreateWarrantyUseCase', () => {
       record: jest.fn<any>().mockResolvedValue(undefined),
     };
     mockCreateSaleUseCase = {
+      validateAndPrefetchContext: jest.fn<any>().mockResolvedValue(undefined),
       executeWithinTransaction: jest.fn<any>(),
     };
 

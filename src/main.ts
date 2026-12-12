@@ -17,8 +17,8 @@ async function bootstrap() {
   );
 
   const config = new DocumentBuilder()
-    .setTitle('Mundo Portátil API')
-    .setDescription('Documentación oficial de la API de Mundo Portátil')
+    .setTitle('Mundo Portátiles API')
+    .setDescription('Documentación oficial de la API de Mundo Portátiles')
     .setVersion('1.0')
     .addBearerAuth()
     .build();

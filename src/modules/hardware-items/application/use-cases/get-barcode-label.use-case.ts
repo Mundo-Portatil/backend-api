@@ -46,7 +46,7 @@ export class GetBarcodeLabelUseCase {
         })
       : 'N/A';
 
-    const locationName = location ? location.name : 'Mundo Portátil';
+    const locationName = location ? location.name : 'Mundo Portátiles';
     const purchasePrice = item.purchasePrice ?? null;
 
     const labelVo = new BarcodeLabelValueObject(

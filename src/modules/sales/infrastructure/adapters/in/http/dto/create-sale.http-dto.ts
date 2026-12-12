@@ -69,7 +69,7 @@ export class CreateSaleItemHttpDto implements CreateSaleItemCommandDto {
     example: '55e45678-e89b-12d3-a456-426614174005',
     description: 'UUID del catálogo (para productos cuantitativos propios)',
   })
-  @IsUUID('4')
+  @IsUUID('4', { message: 'El producto seleccionado no es válido' })
   @IsOptional()
   catalogId?: string;
 
@@ -77,7 +77,7 @@ export class CreateSaleItemHttpDto implements CreateSaleItemCommandDto {
     example: '10bd5ae0-ad2f-449a-93e3-69bd3f012724',
     description: 'Opcional para desambiguar empresa en productos cuantitativos',
   })
-  @IsUUID('4')
+  @IsUUID('4', { message: 'La empresa seleccionada no es válida' })
   @IsOptional()
   companyId?: string;
 
@@ -126,50 +126,50 @@ export class CreateSaleItemHttpDto implements CreateSaleItemCommandDto {
 
 export class CreateSaleHttpDto implements CreateSaleCommandDto {
   @ApiProperty({ enum: ReceiptType, example: 'BOLETA' })
-  @IsEnum(ReceiptType)
+  @IsEnum(ReceiptType, { message: 'El tipo de comprobante no es válido' })
   receiptType: ReceiptType;
 
   @ApiPropertyOptional({
     example: '10bd5ae0-ad2f-449a-93e3-69bd3f012724',
     description: 'Obligatorio si la venta solo contiene pases de terceros',
   })
-  @IsUUID('4')
+  @IsUUID('4', { message: 'La empresa emisora seleccionada no es válida' })
   @IsOptional()
   companyId?: string;
 
   @ApiProperty({ example: '9547ad29-dfdf-493b-a362-56e43835f9b3' })
-  @IsUUID('4')
+  @IsUUID('4', { message: 'La sede seleccionada no es válida' })
   locationId: string;
 
   @ApiProperty({ example: 'e7b2c9d0-1234-4a5b-8c9d-0123456789ab' })
-  @IsUUID('4')
+  @IsUUID('4', { message: 'El vendedor seleccionado no es válido' })
   sellerUserId: string;
 
   @ApiProperty({ enum: CustomerDocType, example: 'DNI' })
-  @IsEnum(CustomerDocType)
+  @IsEnum(CustomerDocType, { message: 'El tipo de documento del cliente no es válido' })
   customerDocType: CustomerDocType;
 
   @ApiPropertyOptional({ example: '71234567' })
-  @IsString()
+  @IsString({ message: 'El número de documento debe ser texto' })
   @IsOptional()
   customerDocNumber?: string;
 
   @ApiProperty({ example: 'Juan Pérez Quispe' })
-  @IsString()
+  @IsString({ message: 'El nombre del cliente debe ser texto' })
   @IsNotEmpty({ message: 'El nombre del cliente es obligatorio' })
   customerName: string;
 
   @ApiPropertyOptional({ example: 'Av. Coronel Mendoza 450, Tacna' })
-  @IsString()
+  @IsString({ message: 'La dirección del cliente debe ser texto' })
   @IsOptional()
   customerAddress?: string;
 
   @ApiProperty({ enum: PaymentMethod, example: 'EFECTIVO' })
-  @IsEnum(PaymentMethod)
+  @IsEnum(PaymentMethod, { message: 'El método de pago no es válido' })
   paymentMethod: PaymentMethod;
 
   @ApiPropertyOptional({ type: [PaymentBreakdownHttpDto] })
-  @IsArray()
+  @IsArray({ message: 'El desglose de pago debe ser una lista' })
   @ValidateNested({ each: true })
   @Type(() => PaymentBreakdownHttpDto)
   @IsOptional()
@@ -178,13 +178,13 @@ export class CreateSaleHttpDto implements CreateSaleCommandDto {
   @ApiPropertyOptional({
     example: 'Upgrade con SSD 1TB; RAM original 8GB retirada a almacén.',
   })
-  @IsString()
+  @IsString({ message: 'La observación debe ser texto' })
   @IsOptional()
   observation?: string;
 
   @ApiProperty({ type: [CreateSaleItemHttpDto] })
-  @IsArray()
-  @ArrayMinSize(1)
+  @IsArray({ message: 'Los productos de la venta deben enviarse como una lista' })
+  @ArrayMinSize(1, { message: 'Agrega al menos un producto a la venta' })
   @ValidateNested({ each: true })
   @Type(() => CreateSaleItemHttpDto)
   items: CreateSaleItemHttpDto[];
