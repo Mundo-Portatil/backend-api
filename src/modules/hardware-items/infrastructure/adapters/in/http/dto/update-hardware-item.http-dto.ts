@@ -1,26 +1,37 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsNumber, IsOptional, IsUUID, Min } from 'class-validator';
+import { IsEnum, IsNumber, IsOptional, IsString, IsUUID, Min, ValidateIf } from 'class-validator';
 import { ItemStatus } from '@prisma/client';
 import type { UpdateHardwareItemCommandDto } from '../../../../../application/use-cases/update-hardware-item.use-case';
 import type { ItemStatusType } from '../../../../../domain/entities/hardware-item.entity';
 
 export class UpdateHardwareItemHttpDto implements UpdateHardwareItemCommandDto {
+  @ApiPropertyOptional({ example: 'SN-ACER-99881-FIX', description: 'Número de serie corregido (único global)' })
+  @IsString()
+  @IsOptional()
+  serialNumber?: string;
+
+  @ApiPropertyOptional({ example: '10bd5ae0-ad2f-449a-93e3-69bd3f012724', description: 'UUID de la empresa facturadora' })
+  @IsUUID('4')
+  @IsOptional()
+  companyId?: string;
+
   @ApiPropertyOptional({ example: '123e4567-e89b-12d3-a456-426614174000', description: 'Nueva ubicación física' })
   @IsUUID('4')
   @IsOptional()
   locationId?: string;
 
-  @ApiPropertyOptional({ example: 160.0, description: 'Costo actualizado' })
-  @IsNumber()
-  @Min(0)
+  @ApiPropertyOptional({ example: 'Plata', nullable: true, description: 'Color o variante estética (enviar null para limpiar)' })
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
   @IsOptional()
-  costPrice?: number;
+  color?: string | null;
 
-  @ApiPropertyOptional({ example: 240.0, description: 'Precio de venta al público' })
+  @ApiPropertyOptional({ example: 1850.0, nullable: true, description: 'Precio único de compra actualizado (PEN)' })
+  @ValidateIf((_, value) => value !== null)
   @IsNumber()
   @Min(0)
   @IsOptional()
-  salePrice?: number;
+  purchasePrice?: number | null;
 
   @ApiPropertyOptional({ enum: ItemStatus, description: 'Nuevo estado operativo' })
   @IsEnum(ItemStatus)

@@ -7,26 +7,30 @@ export class QuantityStockMapper {
       raw.id,
       raw.catalogId,
       raw.locationId,
+      raw.companyId,
       raw.quantity,
-      raw.costPrice ? Number(raw.costPrice) : null,
-      raw.salePrice ? Number(raw.salePrice) : null,
+      raw.purchasePrice !== null && raw.purchasePrice !== undefined ? Number(raw.purchasePrice) : null,
       raw.updatedAt,
+      raw.createdAt,
+      raw.lastInboundAt,
     );
   }
 
   static toPersistence(entity: QuantityStockEntity): {
     catalogId: string;
     locationId: string;
+    companyId: string;
     quantity: number;
-    costPrice: number | null;
-    salePrice: number | null;
+    purchasePrice: number | null;
+    lastInboundAt: Date;
   } {
     return {
       catalogId: entity.catalogId,
       locationId: entity.locationId,
+      companyId: entity.companyId,
       quantity: entity.quantity,
-      costPrice: entity.costPrice,
-      salePrice: entity.salePrice,
+      purchasePrice: entity.purchasePrice,
+      lastInboundAt: entity.lastInboundAt,
     };
   }
 }

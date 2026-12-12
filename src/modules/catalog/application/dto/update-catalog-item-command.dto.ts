@@ -1,4 +1,5 @@
 export interface UpdateCatalogItemCommandDto {
+  sku?: string;
   brand?: string;
   model?: string;
   categoryId?: string;
@@ -9,7 +10,6 @@ export interface UpdateCatalogItemCommandDto {
   screenSize?: string;
   isSerialized?: boolean;
   minStockThreshold?: number;
-  basePrice?: number;
   isSecondHand?: boolean;
   active?: boolean;
 }

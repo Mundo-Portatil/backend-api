@@ -11,29 +11,37 @@ export class HardwareItemEntity {
     public readonly serialNumber: string,
     public readonly catalogId: string,
     public readonly locationId: string,
+    public readonly companyId: string,
     public readonly status: ItemStatusType,
-    public readonly parentChassisId: string | null,
-    public readonly costPrice: number | null,
-    public readonly salePrice: number | null,
-    public readonly createdAt: Date,
-    public readonly updatedAt: Date,
+    public readonly color: string | null = null,
+    public readonly parentChassisId: string | null = null,
+    public readonly purchasePrice: number | null = null,
+    public readonly createdAt: Date = new Date(),
+    public readonly updatedAt: Date = new Date(),
     public readonly components: HardwareItemEntity[] = [],
     public readonly parentChassis: HardwareItemEntity | null = null,
+    public readonly companyName: string | null = null,
+    public readonly companyRuc: string | null = null,
   ) {}
 
   static create(props: {
     serialNumber: string;
     catalogId: string;
     locationId: string;
+    companyId: string;
+    color?: string | null;
     status?: ItemStatusType;
     parentChassisId?: string | null;
-    costPrice?: number | null;
-    salePrice?: number | null;
+    purchasePrice?: number | null;
   }): HardwareItemEntity {
     const serial = props.serialNumber.trim().toUpperCase();
     if (!serial) {
       throw new Error('Serial number cannot be empty');
     }
+    if (!props.companyId) {
+      throw new Error('Company ID is required for hardware item');
+    }
+    const color = props.color?.trim() || null;
     const now = new Date();
 
     return new HardwareItemEntity(
@@ -41,67 +49,14 @@ export class HardwareItemEntity {
       serial,
       props.catalogId,
       props.locationId,
+      props.companyId,
       props.status ?? 'EN_STOCK',
+      color,
       props.parentChassisId ?? null,
-      props.costPrice ?? null,
-      props.salePrice ?? null,
+      props.purchasePrice ?? null,
       now,
       now,
       [],
-      null,
-    );
-  }
-
-  attachChild(child: HardwareItemEntity): HardwareItemEntity {
-    if (child.id === this.id) {
-      throw new Error('An item cannot be attached to itself as a component');
-    }
-    if (this.parentChassisId === child.id) {
-      throw new Error('Cyclic component hierarchy is not allowed');
-    }
-    if (child.locationId !== this.locationId) {
-      throw new Error('Child component must be in the same location as parent chassis');
-    }
-    if (this.status !== 'EN_STOCK' || child.status !== 'EN_STOCK') {
-      throw new Error('Both parent and child must be EN_STOCK to attach');
-    }
-    if (child.parentChassisId && child.parentChassisId !== this.id) {
-      throw new Error(`Child component is already attached to chassis ${child.parentChassisId}`);
-    }
-
-    return new HardwareItemEntity(
-      child.id,
-      child.serialNumber,
-      child.catalogId,
-      this.locationId,
-      child.status,
-      this.id,
-      child.costPrice,
-      child.salePrice,
-      child.createdAt,
-      new Date(),
-      child.components,
-      this,
-    );
-  }
-
-  detachChild(child: HardwareItemEntity): HardwareItemEntity {
-    if (child.parentChassisId !== this.id) {
-      throw new Error(`Item ${child.id} is not attached to this chassis`);
-    }
-
-    return new HardwareItemEntity(
-      child.id,
-      child.serialNumber,
-      child.catalogId,
-      this.locationId,
-      child.status,
-      null,
-      child.costPrice,
-      child.salePrice,
-      child.createdAt,
-      new Date(),
-      child.components,
       null,
     );
   }
@@ -119,58 +74,107 @@ export class HardwareItemEntity {
       this.serialNumber,
       this.catalogId,
       this.locationId,
+      this.companyId,
       'DE_BAJA',
+      this.color,
       this.parentChassisId,
-      this.costPrice,
-      this.salePrice,
+      this.purchasePrice,
       this.createdAt,
       new Date(),
       this.components,
       this.parentChassis,
+      this.companyName,
+      this.companyRuc,
     );
   }
 
   updateDetails(props: {
+    serialNumber?: string;
     locationId?: string;
     catalogId?: string;
-    costPrice?: number | null;
-    salePrice?: number | null;
+    companyId?: string;
+    color?: string | null;
+    purchasePrice?: number | null;
     status?: ItemStatusType;
     parentChassisId?: string | null;
   }): HardwareItemEntity {
+    const nextSerial =
+      props.serialNumber !== undefined ? props.serialNumber.trim().toUpperCase() : this.serialNumber;
+    if (!nextSerial) {
+      throw new Error('Serial number cannot be empty');
+    }
+
+    const updatedColor = props.color !== undefined ? (props.color?.trim() || null) : this.color;
     return new HardwareItemEntity(
       this.id,
-      this.serialNumber,
+      nextSerial,
       props.catalogId !== undefined ? props.catalogId : this.catalogId,
       props.locationId !== undefined ? props.locationId : this.locationId,
+      props.companyId !== undefined ? props.companyId : this.companyId,
       props.status !== undefined ? props.status : this.status,
+      updatedColor,
       props.parentChassisId !== undefined ? props.parentChassisId : this.parentChassisId,
-      props.costPrice !== undefined ? props.costPrice : this.costPrice,
-      props.salePrice !== undefined ? props.salePrice : this.salePrice,
+      props.purchasePrice !== undefined ? props.purchasePrice : this.purchasePrice,
       this.createdAt,
       new Date(),
       this.components,
       this.parentChassis,
+      this.companyName,
+      this.companyRuc,
     );
   }
 
   transferDirect(newLocationId: string): HardwareItemEntity {
     if (this.status !== 'EN_STOCK') {
-      throw new Error(`El ítem con serie ${this.serialNumber} debe estar EN_STOCK para traslado directo (estado actual: ${this.status})`);
+      throw new Error(
+        `El ítem con serie ${this.serialNumber} debe estar EN_STOCK para traslado directo (estado actual: ${this.status})`,
+      );
     }
-    return new HardwareItemEntity(
-      this.id,
-      this.serialNumber,
-      this.catalogId,
-      newLocationId,
-      'EN_STOCK',
-      this.parentChassisId,
-      this.costPrice,
-      this.salePrice,
-      this.createdAt,
-      new Date(),
-      this.components,
-      this.parentChassis,
-    );
+    return this.updateDetails({ locationId: newLocationId, status: 'EN_STOCK' });
+  }
+
+  markSold(): HardwareItemEntity {
+    if (this.status !== 'EN_STOCK') {
+      throw new Error(
+        `El ítem con serie ${this.serialNumber} debe estar EN_STOCK para venderse (estado actual: ${this.status})`,
+      );
+    }
+    return this.updateDetails({ status: 'VENDIDO' });
+  }
+
+  markInWarranty(locationId: string): HardwareItemEntity {
+    if (this.status !== 'VENDIDO') {
+      throw new Error(
+        `El ítem con serie ${this.serialNumber} debe estar VENDIDO para ingresar a garantía (estado actual: ${this.status})`,
+      );
+    }
+    return this.updateDetails({ locationId, status: 'EN_GARANTIA' });
+  }
+
+  returnToStockFromSale(locationId?: string): HardwareItemEntity {
+    if (this.status !== 'VENDIDO') {
+      throw new Error(
+        `El ítem con serie ${this.serialNumber} debe estar VENDIDO para reingresar a stock (estado actual: ${this.status})`,
+      );
+    }
+    return this.updateDetails({
+      locationId: locationId ?? this.locationId,
+      status: 'EN_STOCK',
+    });
+  }
+
+  resolveWarranty(resolution: 'REINGRESO_STOCK' | 'DE_BAJA', locationId?: string): HardwareItemEntity {
+    if (this.status !== 'EN_GARANTIA') {
+      throw new Error(
+        `El ítem con serie ${this.serialNumber} debe estar EN_GARANTIA para resolverse (estado actual: ${this.status})`,
+      );
+    }
+    if (resolution === 'REINGRESO_STOCK') {
+      if (!locationId) {
+        throw new Error('La ubicación destino es obligatoria para reingresar a stock');
+      }
+      return this.updateDetails({ locationId, status: 'EN_STOCK' });
+    }
+    return this.updateDetails({ status: 'DE_BAJA' });
   }
 }

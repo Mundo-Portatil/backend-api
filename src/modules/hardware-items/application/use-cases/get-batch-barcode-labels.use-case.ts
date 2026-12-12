@@ -34,13 +34,22 @@ export class GetBatchBarcodeLabelsUseCase {
 
     const labels: BarcodeLabelResponseDto[] = [];
     const printedSerials: string[] = [];
+    const catalogCache = new Map<string, Awaited<ReturnType<CatalogRepositoryPort['findById']>>>();
+    const locationCache = new Map<string, Awaited<ReturnType<LocationRepositoryPort['findById']>>>();
 
     for (const id of hardwareItemIds) {
       const item = await this.hardwareItemRepository.findById(id);
       if (!item) continue;
 
-      const catalogItem = await this.catalogRepository.findById(item.catalogId);
-      const location = await this.locationRepository.findById(item.locationId);
+      if (!catalogCache.has(item.catalogId)) {
+        catalogCache.set(item.catalogId, await this.catalogRepository.findById(item.catalogId));
+      }
+      const catalogItem = catalogCache.get(item.catalogId);
+
+      if (!locationCache.has(item.locationId)) {
+        locationCache.set(item.locationId, await this.locationRepository.findById(item.locationId));
+      }
+      const location = locationCache.get(item.locationId);
 
       const title = catalogItem ? `${catalogItem.brand} ${catalogItem.model}` : 'EQUIPO';
       const specsSummary = catalogItem
@@ -52,8 +61,8 @@ export class GetBatchBarcodeLabelsUseCase {
           })
         : 'N/A';
 
-      const locationName = location ? location.name : 'Mundo Portátil';
-      const price = item.salePrice ?? (catalogItem ? catalogItem.basePrice : null);
+      const locationName = location ? location.name : 'Mundo Portátiles';
+      const purchasePrice = item.purchasePrice ?? null;
 
       labels.push({
         hardwareItemId: item.id,
@@ -61,7 +70,11 @@ export class GetBatchBarcodeLabelsUseCase {
         title,
         specsSummary,
         locationName,
-        price,
+        purchasePrice,
+        entryDate: item.createdAt,
+        color: item.color,
+        companyName: item.companyName,
+        companyRuc: item.companyRuc,
       });
 
       printedSerials.push(item.serialNumber);

@@ -29,12 +29,13 @@ export class GetCatalogItemsUseCase {
     });
 
     return {
-      items: result.items.map((saved) => ({
+      items: result.items.map(({ item: saved, categoryName, totalStock, centralStock, puestosStock }) => ({
         id: saved.id,
         sku: saved.sku,
         brand: saved.brand,
         model: saved.model,
         categoryId: saved.categoryId,
+        categoryName,
         processor: saved.processor,
         ramCapacity: saved.ramCapacity,
         storageCapacity: saved.storageCapacity,
@@ -42,10 +43,12 @@ export class GetCatalogItemsUseCase {
         screenSize: saved.screenSize,
         isSerialized: saved.isSerialized,
         minStockThreshold: saved.minStockThreshold,
-        basePrice: saved.basePrice,
         isSecondHand: saved.isSecondHand,
         active: saved.active,
         createdAt: saved.createdAt,
+        totalStock,
+        centralStock,
+        puestosStock,
       })),
       total: result.total,
       page,

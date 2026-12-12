@@ -1,0 +1,79 @@
+# Especificación Técnica — Fase 3.1: Kits de Regalo (Backend + Frontend) y Ajustes de Etiquetas Térmicas
+
+## 1. Objetivo y Alcance
+1. Implementar la gestión completa de **Kits de Regalo** (`gift-kits`) en `backend-api` y `frontend-web`, permitiendo crear combinaciones reutilizables de productos del catálogo (ej. *Kit Laptop Básico: Funda 15.6" + Mouse*) y agregarlas en un solo clic al registrar una venta en el POS.
+2. Ajustar el diseño de impresión de **etiquetas térmicas** en `frontend-web` (y verificar `backend-api`) para:
+   - Mostrar el nombre de la empresa de facturación (`companyName`) al lado de `MUNDO PORTATIL`.
+   - Mostrar únicamente el valor limpio del número de serie o SKU (`AAAA`, `AAFDASF`) sin los prefijos `S/N` ni `SKU`.
+
+### Reglas Obligatorias
+- **Alcance Full-Stack:** En esta fase se modifican tanto `backend-api` como `frontend-web`.
+- **Arquitectura Hexagonal en `backend-api` (`@specs/CONSTITUTION.md`):** El nuevo módulo `src/modules/gift-kits/` debe mantener `domain/` y `application/` sin imports de `@prisma/client`, `@nestjs/swagger` ni `class-validator`.
+- **Prisma v5.22.0:** Prohibido actualizar versión de Prisma.
+
+---
+
+## 2. Módulo de Kits de Regalo (`gift-kits`)
+
+### 2.1. Base de Datos (`backend-api/prisma/schema.prisma`)
+- **`model GiftKit` (`@@map("gift_kits")`):**
+  - `id String @id @default(uuid())`
+  - `name String @unique` (ej. `"Kit Laptop Básico"`)
+  - `description String?`
+  - `active Boolean @default(true)`
+  - `createdAt DateTime @default(now())`
+  - `updatedAt DateTime @updatedAt`
+  - `items GiftKitItem[]`
+- **`model GiftKitItem` (`@@map("gift_kit_items")`):**
+  - `id String @id @default(uuid())`
+  - `giftKitId String`
+  - `catalogId String`
+  - `quantity Int @default(1)`
+  - Relaciones: `giftKit GiftKit @relation(fields: [giftKitId], references: [id], onDelete: Cascade)` y `catalog ProductCatalog @relation(fields: [catalogId], references: [id])`.
+  - Restricción: `@@unique([giftKitId, catalogId])`.
+- En `model ProductCatalog`: agregar relación inversa `giftKitItems GiftKitItem[]`.
+
+### 2.2. Endpoints en `backend-api`
+1. **`POST /gift-kits`** (`ADMIN`, `ENCARGADO_ALMACEN`):
+   - Crea un kit con `name`, `description?`, `active?` (default `true`) e `items: [{ catalogId, quantity }]` (mínimo 1 ítem, `quantity >= 1`, sin `catalogId` duplicados).
+   - Valida nombre único (case-insensitive) y que todos los `catalogId` existan y estén activos.
+   - Registra `CREATE_GIFT_KIT` en `AuditLog`.
+2. **`GET /gift-kits`** (`ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`):
+   - Lista los kits con sus ítems expandidos (`catalogId`, `sku`, `brand`, `model`, `categoryName`, `isSerialized`, `quantity`).
+   - Query params opcionales: `active` (`boolean`), `search` (`string`).
+   - Sin `?active=`, ordena activos arriba e inactivos abajo (`orderBy: [{ active: 'desc' }, { name: 'asc' }]`).
+3. **`GET /gift-kits/:id`** (`ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`):
+   - Devuelve el detalle del kit con sus ítems.
+4. **`PATCH /gift-kits/:id`** (`ADMIN`, `ENCARGADO_ALMACEN`):
+   - Permite editar `name`, `description`, `active` (activar/desactivar) y/o reemplazar atómicamente el arreglo `items` dentro de una transacción (`TransactionManagerPort`).
+   - Registra `UPDATE_GIFT_KIT` en `AuditLog`.
+
+### 2.3. Integración en `frontend-web`
+1. **Pantalla / Apartado "Kits de Regalo" (`ADMIN`, `ENCARGADO_ALMACEN`):**
+   - Listado de kits con sus productos incluidos, estado (activo/inactivo), buscador y acciones para crear, editar y activar/desactivar.
+   - Formulario/modal de creación y edición con selector de productos del catálogo y cantidad por producto.
+2. **Integración en el POS (Registro de Venta):**
+   - Agregar un botón/selector **"Agregar Kit de Regalo"** que liste los kits activos (`GET /gift-kits?active=true`).
+   - Al elegir un kit, expandir automáticamente cada producto del kit como una línea individual en el detalle de la venta con:
+     - `isGift = true` y `unitPrice = 0`.
+     - `quantity` tomada del kit (si un ítem del kit es serializado y `quantity > 1`, expandir en `quantity` líneas de 1 unidad para asignar su serie).
+     - `sourceLocationId` preseleccionada (usando la ubicación de la venta o permitiendo cambiarla por línea).
+   - El encargado puede quitar o ajustar cualquiera de las líneas expandidas antes de emitir el comprobante con `POST /sales`.
+
+---
+
+## 3. Ajustes en Impresión de Etiquetas Térmicas (`frontend-web` + verificación `backend-api`)
+
+1. **Cabecera con Empresa de Facturación:**
+   - En todas las vistas previas y generadores de etiquetas térmicas (individual por serie, lote por series y por modelo/SKU), mostrar el nombre de la empresa de facturación (`companyName`) al lado de `MUNDO PORTATIL` (ej. `MUNDO PORTATIL | <companyName>` o `MUNDO PORTATIL - <companyName>`).
+   - Ajustar tamaño de fuente/espaciado para que quepa de forma legible sin desbordar el ancho físico de la etiqueta térmica.
+   - Si `companyName` viniera vacío/nulo en algún caso excepcional, mostrar solo `MUNDO PORTATIL` sin separador colgante.
+2. **Código / Serie sin Prefijos `S/N` ni `SKU`:**
+   - Mostrar únicamente el valor puro de `barcodeValue` (ej. `AAAA` o `AAFDASF`), eliminando cualquier prefijo literal como `S/N`, `S/N:`, `SKU` o `SKU:` tanto en la vista previa como en el documento/PDF enviado a la impresora térmica.
+   - Verificar en `backend-api` que los 3 endpoints de etiquetas devuelvan `barcodeValue` limpio y `companyName` poblado.
+
+---
+
+## 4. Criterios de Aceptación
+1. **Backend:** `prisma validate`, `prisma db push` y `prisma generate` exitosos; pruebas unitarias de `gift-kits`, `npm test`, `npm run lint` y `npm run build` con 0 errores; `@specs/API_CONTRACTS.md` actualizado.
+2. **Frontend:** Gestión CRUD de Kits de Regalo operativa, expansión de kits en el formulario de ventas funcionando con `POST /sales`, y etiquetas térmicas mostrando `MUNDO PORTATIL` + `companyName` y el código limpio sin `S/N` ni `SKU`; `npm run build` (y lint/tests si existen) sin errores.

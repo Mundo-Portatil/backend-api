@@ -46,8 +46,8 @@ export class GetBarcodeLabelUseCase {
         })
       : 'N/A';
 
-    const locationName = location ? location.name : 'Mundo Portátil';
-    const price = item.salePrice ?? (catalogItem ? catalogItem.basePrice : null);
+    const locationName = location ? location.name : 'Mundo Portátiles';
+    const purchasePrice = item.purchasePrice ?? null;
 
     const labelVo = new BarcodeLabelValueObject(
       item.id,
@@ -55,7 +55,11 @@ export class GetBarcodeLabelUseCase {
       title,
       specsSummary,
       locationName,
-      price,
+      purchasePrice,
+      item.createdAt,
+      item.color,
+      item.companyName,
+      item.companyRuc,
     );
 
     await this.auditLogPort.record({
@@ -75,7 +79,11 @@ export class GetBarcodeLabelUseCase {
       title: labelVo.title,
       specsSummary: labelVo.specsSummary,
       locationName: labelVo.locationName,
-      price: labelVo.price,
+      purchasePrice: labelVo.purchasePrice,
+      entryDate: labelVo.entryDate,
+      color: labelVo.color,
+      companyName: labelVo.companyName,
+      companyRuc: labelVo.companyRuc,
     };
   }
 }

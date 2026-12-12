@@ -7,6 +7,7 @@ import {
   IsString,
   IsUUID,
   Min,
+  ValidateIf,
 } from 'class-validator';
 import { ItemStatus } from '@prisma/client';
 import type { CreateHardwareItemCommandDto } from '../../../../../application/dto/create-hardware-item-command.dto';
@@ -37,6 +38,22 @@ export class CreateHardwareItemHttpDto implements CreateHardwareItemCommandDto {
   @IsNotEmpty()
   locationId: string;
 
+  @ApiProperty({
+    example: '10bd5ae0-ad2f-449a-93e3-69bd3f012724',
+    description: 'UUID de la empresa remitente/propietaria de la serie',
+  })
+  @IsUUID('4')
+  @IsNotEmpty()
+  companyId: string;
+
+  @ApiPropertyOptional({
+    example: 'Negro',
+    description: 'Color o variante estética de esta unidad serializada',
+  })
+  @IsString()
+  @IsOptional()
+  color?: string;
+
   @ApiPropertyOptional({
     example: '123e4567-e89b-12d3-a456-426614174000',
     description: 'UUID del chasis laptop padre (si es un componente acoplado)',
@@ -45,17 +62,12 @@ export class CreateHardwareItemHttpDto implements CreateHardwareItemCommandDto {
   @IsOptional()
   parentChassisId?: string;
 
-  @ApiPropertyOptional({ example: 150.0, description: 'Costo de adquisición' })
+  @ApiPropertyOptional({ example: 1800.0, nullable: true, description: 'Precio único de compra (PEN)' })
+  @ValidateIf((_, value) => value !== null)
   @IsNumber()
   @Min(0)
   @IsOptional()
-  costPrice?: number;
-
-  @ApiPropertyOptional({ example: 220.0, description: 'Precio de venta al público' })
-  @IsNumber()
-  @Min(0)
-  @IsOptional()
-  salePrice?: number;
+  purchasePrice?: number | null;
 
   @ApiPropertyOptional({
     enum: ItemStatus,

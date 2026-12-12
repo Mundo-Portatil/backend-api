@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -33,6 +34,28 @@ export class UpdateCatalogItemUseCase {
     const existing = await this.catalogRepository.findById(id);
     if (!existing) {
       throw new NotFoundException(`Catalog item with ID "${id}" not found`);
+    }
+
+    if (dto.sku !== undefined) {
+      const normalizedSku = dto.sku.trim().toUpperCase();
+      if (!normalizedSku) {
+        throw new BadRequestException('SKU cannot be empty');
+      }
+      if (normalizedSku !== existing.sku) {
+        const collision = await this.catalogRepository.findBySku(normalizedSku);
+        if (collision && collision.id !== id) {
+          throw new ConflictException(`Catalog item with SKU "${normalizedSku}" already exists`);
+        }
+      }
+    }
+
+    if (dto.isSerialized !== undefined && dto.isSerialized !== existing.isSerialized) {
+      const hasStock = await this.catalogRepository.hasPhysicalStock(id);
+      if (hasStock) {
+        throw new BadRequestException(
+          'No se puede cambiar el tipo de seguimiento (serializado/cuantitativo) de un modelo que ya posee existencias físicas en inventario',
+        );
+      }
     }
 
     if (dto.categoryId && dto.categoryId !== existing.categoryId) {
@@ -72,7 +95,6 @@ export class UpdateCatalogItemUseCase {
       screenSize: saved.screenSize,
       isSerialized: saved.isSerialized,
       minStockThreshold: saved.minStockThreshold,
-      basePrice: saved.basePrice,
       isSecondHand: saved.isSecondHand,
       active: saved.active,
       createdAt: saved.createdAt,

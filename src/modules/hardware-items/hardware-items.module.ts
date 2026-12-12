@@ -1,6 +1,7 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { CatalogModule } from '../catalog/catalog.module';
 import { LocationsModule } from '../locations/locations.module';
+import { CompaniesModule } from '../companies/companies.module';
 import { QuantityStockModule } from '../quantity-stock/quantity-stock.module';
 import { HARDWARE_ITEM_REPOSITORY } from './domain/ports/out/hardware-item-repository.port';
 import { SERIAL_GENERATOR_PORT } from './domain/ports/out/serial-generator.port';
@@ -17,13 +18,13 @@ import { GetBarcodeLabelUseCase } from './application/use-cases/get-barcode-labe
 import { GetBatchBarcodeLabelsUseCase } from './application/use-cases/get-batch-barcode-labels.use-case';
 import { UpdateHardwareItemUseCase } from './application/use-cases/update-hardware-item.use-case';
 import { DecommissionHardwareItemUseCase } from './application/use-cases/decommission-hardware-item.use-case';
-import { ApproveUsedComponentUseCase } from './application/use-cases/approve-used-component.use-case';
 import { HardwareItemsController } from './infrastructure/adapters/in/http/hardware-items.controller';
 
 @Module({
   imports: [
     CatalogModule,
     LocationsModule,
+    CompaniesModule,
     forwardRef(() => QuantityStockModule),
   ],
   controllers: [HardwareItemsController],
@@ -39,7 +40,6 @@ import { HardwareItemsController } from './infrastructure/adapters/in/http/hardw
     GetBatchBarcodeLabelsUseCase,
     UpdateHardwareItemUseCase,
     DecommissionHardwareItemUseCase,
-    ApproveUsedComponentUseCase,
     {
       provide: HARDWARE_ITEM_REPOSITORY,
       useClass: PrismaHardwareItemRepository,
@@ -51,7 +51,6 @@ import { HardwareItemsController } from './infrastructure/adapters/in/http/hardw
   ],
   exports: [
     HARDWARE_ITEM_REPOSITORY,
-    ApproveUsedComponentUseCase,
     ScanHardwareItemUseCase,
     GetHardwareItemDetailUseCase,
     GetAvailableSerialsUseCase,

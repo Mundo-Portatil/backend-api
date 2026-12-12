@@ -10,6 +10,11 @@ import {
 import type { UpdateCatalogItemCommandDto } from '../../../../../application/dto/update-catalog-item-command.dto';
 
 export class UpdateCatalogItemHttpDto implements UpdateCatalogItemCommandDto {
+  @ApiPropertyOptional({ example: 'NB-ACER-A515-56-001', description: 'Código SKU único del modelo' })
+  @IsString()
+  @IsOptional()
+  sku?: string;
+
   @ApiPropertyOptional({ example: 'Acer', description: 'Marca' })
   @IsString()
   @IsOptional()
@@ -60,12 +65,6 @@ export class UpdateCatalogItemHttpDto implements UpdateCatalogItemCommandDto {
   @Min(0)
   @IsOptional()
   minStockThreshold?: number;
-
-  @ApiPropertyOptional({ example: 2500.0, description: 'Precio base referencial' })
-  @IsNumber()
-  @Min(0)
-  @IsOptional()
-  basePrice?: number;
 
   @ApiPropertyOptional({ example: false, description: 'Es de segunda mano' })
   @IsBoolean()

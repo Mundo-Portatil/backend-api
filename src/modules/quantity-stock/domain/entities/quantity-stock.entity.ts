@@ -3,10 +3,12 @@ export class QuantityStockEntity {
     public readonly id: string,
     public readonly catalogId: string,
     public readonly locationId: string,
+    public readonly companyId: string,
     public readonly quantity: number,
-    public readonly costPrice: number | null,
-    public readonly salePrice: number | null,
+    public readonly purchasePrice: number | null,
     public readonly updatedAt: Date,
+    public readonly createdAt: Date = updatedAt,
+    public readonly lastInboundAt: Date = updatedAt,
   ) {
     if (this.quantity < 0) {
       throw new Error('Stock quantity cannot be negative');
@@ -16,38 +18,50 @@ export class QuantityStockEntity {
   static create(props: {
     catalogId: string;
     locationId: string;
+    companyId: string;
     quantity: number;
-    costPrice?: number | null;
-    salePrice?: number | null;
+    purchasePrice?: number | null;
+    createdAt?: Date;
+    lastInboundAt?: Date;
   }): QuantityStockEntity {
     if (props.quantity < 0) {
       throw new Error('Initial stock quantity cannot be negative');
     }
 
+    const now = new Date();
     return new QuantityStockEntity(
       '',
       props.catalogId,
       props.locationId,
+      props.companyId,
       props.quantity,
-      props.costPrice ?? null,
-      props.salePrice ?? null,
-      new Date(),
+      props.purchasePrice ?? null,
+      now,
+      props.createdAt ?? now,
+      props.lastInboundAt ?? now,
     );
   }
 
-  increase(amount: number, newCostPrice?: number | null, newSalePrice?: number | null): QuantityStockEntity {
+  increase(
+    amount: number,
+    newPurchasePrice?: number | null,
+    markInbound = false,
+  ): QuantityStockEntity {
     if (amount <= 0) {
       throw new Error('Amount to increase must be greater than zero');
     }
 
+    const now = new Date();
     return new QuantityStockEntity(
       this.id,
       this.catalogId,
       this.locationId,
+      this.companyId,
       this.quantity + amount,
-      newCostPrice !== undefined ? newCostPrice : this.costPrice,
-      newSalePrice !== undefined ? newSalePrice : this.salePrice,
-      new Date(),
+      newPurchasePrice !== undefined ? newPurchasePrice : this.purchasePrice,
+      now,
+      this.createdAt,
+      markInbound ? now : this.lastInboundAt,
     );
   }
 
@@ -65,10 +79,12 @@ export class QuantityStockEntity {
       this.id,
       this.catalogId,
       this.locationId,
+      this.companyId,
       this.quantity - amount,
-      this.costPrice,
-      this.salePrice,
+      this.purchasePrice,
       new Date(),
+      this.createdAt,
+      this.lastInboundAt,
     );
   }
 
@@ -84,10 +100,51 @@ export class QuantityStockEntity {
       this.id,
       this.catalogId,
       this.locationId,
+      this.companyId,
       newQuantity,
-      this.costPrice,
-      this.salePrice,
+      this.purchasePrice,
       new Date(),
+      this.createdAt,
+      this.lastInboundAt,
+    );
+  }
+
+  updateDetails(props: {
+    companyId?: string;
+    purchasePrice?: number | null;
+  }): QuantityStockEntity {
+    return new QuantityStockEntity(
+      this.id,
+      this.catalogId,
+      this.locationId,
+      props.companyId ?? this.companyId,
+      this.quantity,
+      props.purchasePrice !== undefined ? props.purchasePrice : this.purchasePrice,
+      new Date(),
+      this.createdAt,
+      this.lastInboundAt,
+    );
+  }
+
+  mergeFrom(
+    source: QuantityStockEntity,
+    props?: { purchasePrice?: number | null },
+  ): QuantityStockEntity {
+    const mostRecentInbound =
+      this.lastInboundAt.getTime() >= source.lastInboundAt.getTime()
+        ? this.lastInboundAt
+        : source.lastInboundAt;
+
+    return new QuantityStockEntity(
+      this.id,
+      this.catalogId,
+      this.locationId,
+      this.companyId,
+      this.quantity + source.quantity,
+      props?.purchasePrice !== undefined ? props.purchasePrice : (this.purchasePrice ?? source.purchasePrice),
+      new Date(),
+      this.createdAt,
+      mostRecentInbound,
     );
   }
 }

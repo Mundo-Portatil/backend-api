@@ -5,6 +5,7 @@ import { QuantityStockEntity } from '../../../../domain/entities/quantity-stock.
 import type {
   QuantityStockFilterOptions,
   QuantityStockRepositoryPort,
+  QuantityStockUpsertOptions,
   QuantityStockWithCatalog,
 } from '../../../../domain/ports/out/quantity-stock-repository.port';
 import { QuantityStockMapper } from './quantity-stock.mapper';
@@ -34,11 +35,28 @@ export class PrismaQuantityStockRepository implements QuantityStockRepositoryPor
     tx?: unknown,
   ): Promise<QuantityStockEntity | null> {
     const client = this.getClient(tx);
+    const found = await client.quantityStock.findFirst({
+      where: {
+        catalogId,
+        locationId,
+      },
+    });
+    return found ? QuantityStockMapper.toDomain(found) : null;
+  }
+
+  async findByCatalogLocationAndCompany(
+    catalogId: string,
+    locationId: string,
+    companyId: string,
+    tx?: unknown,
+  ): Promise<QuantityStockEntity | null> {
+    const client = this.getClient(tx);
     const found = await client.quantityStock.findUnique({
       where: {
-        catalogId_locationId: {
+        catalogId_locationId_companyId: {
           catalogId,
           locationId,
+          companyId,
         },
       },
     });
@@ -51,6 +69,47 @@ export class PrismaQuantityStockRepository implements QuantityStockRepositoryPor
       where: { id },
     });
     return found ? QuantityStockMapper.toDomain(found) : null;
+  }
+
+  async findLatestInboundByCatalogAndLocation(
+    catalogId: string,
+    locationId: string,
+    tx?: unknown,
+  ): Promise<QuantityStockWithCatalog | null> {
+    const client = this.getClient(tx);
+    const record = await client.quantityStock.findFirst({
+      where: { catalogId, locationId },
+      orderBy: { lastInboundAt: 'desc' },
+      include: {
+        catalog: true,
+        location: true,
+        company: true,
+      },
+    });
+    if (!record) return null;
+
+    return {
+      stock: QuantityStockMapper.toDomain(record),
+      catalogBrand: record.catalog.brand,
+      catalogModel: record.catalog.model,
+      catalogSku: record.catalog.sku,
+      isSerialized: record.catalog.isSerialized,
+      minStockThreshold: record.catalog.minStockThreshold,
+      locationName: record.location.name,
+      companyId: record.companyId,
+      companyName: record.company.name,
+      companyRuc: record.company.ruc,
+    };
+  }
+
+  async hasPositiveStockForCatalog(catalogId: string): Promise<boolean> {
+    const count = await this.prisma.quantityStock.count({
+      where: {
+        catalogId,
+        quantity: { gt: 0 },
+      },
+    });
+    return count > 0;
   }
 
   async findAll(options?: QuantityStockFilterOptions): Promise<{ items: QuantityStockWithCatalog[]; total: number }> {
@@ -70,6 +129,10 @@ export class PrismaQuantityStockRepository implements QuantityStockRepositoryPor
       };
     }
 
+    if (options?.companyId) {
+      where.companyId = options.companyId;
+    }
+
     const page = options?.page ?? 1;
     const limit = options?.limit ?? 50;
     const skip = (page - 1) * limit;
@@ -83,18 +146,23 @@ export class PrismaQuantityStockRepository implements QuantityStockRepositoryPor
         include: {
           catalog: true,
           location: true,
+          company: true,
         },
       }),
       this.prisma.quantityStock.count({ where }),
     ]);
 
-    let mapped = records.map((record) => ({
+    let mapped: QuantityStockWithCatalog[] = records.map((record) => ({
       stock: QuantityStockMapper.toDomain(record),
       catalogBrand: record.catalog.brand,
       catalogModel: record.catalog.model,
       catalogSku: record.catalog.sku,
+      isSerialized: record.catalog.isSerialized,
       minStockThreshold: record.catalog.minStockThreshold,
       locationName: record.location.name,
+      companyId: record.companyId,
+      companyName: record.company.name,
+      companyRuc: record.company.ruc,
     }));
 
     if (options?.lowStock) {
@@ -117,33 +185,80 @@ export class PrismaQuantityStockRepository implements QuantityStockRepositoryPor
     return QuantityStockMapper.toDomain(updated);
   }
 
+  async delete(id: string, tx?: unknown): Promise<void> {
+    const client = this.getClient(tx);
+    await client.quantityStock.delete({
+      where: { id },
+    });
+  }
+
   async upsert(
     catalogId: string,
     locationId: string,
+    companyId: string,
     incrementBy: number,
-    costPrice?: number,
-    salePrice?: number,
+    purchasePrice?: number | null,
     tx?: unknown,
+    options?: QuantityStockUpsertOptions,
   ): Promise<QuantityStockEntity> {
     const client = this.getClient(tx);
-    const upserted = await client.quantityStock.upsert({
-      where: {
-        catalogId_locationId: {
+
+    if (incrementBy < 0) {
+      const decrementAbs = Math.abs(incrementBy);
+      const updated = await client.quantityStock.updateMany({
+        where: {
           catalogId,
           locationId,
+          companyId,
+          quantity: { gte: decrementAbs },
+        },
+        data: {
+          quantity: { increment: incrementBy },
+        },
+      });
+
+      if (updated.count === 0) {
+        throw new Error(
+          `Stock insuficiente o inexistente para descontar ${decrementAbs} unidad(es) (catalogId=${catalogId}, locationId=${locationId}, companyId=${companyId})`,
+        );
+      }
+
+      const found = await this.findByCatalogLocationAndCompany(
+        catalogId,
+        locationId,
+        companyId,
+        tx,
+      );
+      if (!found) {
+        throw new Error('QuantityStock record disappeared after decrement');
+      }
+      return found;
+    }
+
+    const now = new Date();
+    const resolvedPriceForUpdate =
+      purchasePrice !== undefined && purchasePrice !== null ? purchasePrice : undefined;
+
+    const upserted = await client.quantityStock.upsert({
+      where: {
+        catalogId_locationId_companyId: {
+          catalogId,
+          locationId,
+          companyId,
         },
       },
       create: {
         catalogId,
         locationId,
+        companyId,
         quantity: incrementBy,
-        costPrice: costPrice !== undefined ? costPrice : null,
-        salePrice: salePrice !== undefined ? salePrice : null,
+        purchasePrice: purchasePrice !== undefined ? purchasePrice : null,
+        lastInboundAt: options?.initialLastInboundAt ?? now,
       },
       update: {
         quantity: { increment: incrementBy },
-        costPrice: costPrice !== undefined ? costPrice : undefined,
-        salePrice: salePrice !== undefined ? salePrice : undefined,
+        purchasePrice: resolvedPriceForUpdate,
+        ...(options?.markInbound ? { lastInboundAt: now } : {}),
       },
     });
 
