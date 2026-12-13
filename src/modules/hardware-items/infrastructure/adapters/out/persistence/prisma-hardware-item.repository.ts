@@ -76,6 +76,33 @@ export class PrismaHardwareItemRepository implements HardwareItemRepositoryPort 
     return found ? HardwareItemMapper.toDomain(found) : null;
   }
 
+  async findByNormalizedSerial(
+    normalizedSerial: string,
+    includeRelations?: { parent?: boolean; components?: boolean },
+    tx?: unknown,
+  ): Promise<HardwareItemEntity | null> {
+    const client = this.getClient(tx);
+    const normalized = normalizedSerial
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toUpperCase();
+    if (!normalized) return null;
+
+    const matches = await client.$queryRaw<{ id: string }[]>`
+      SELECT id
+      FROM hardware_items
+      WHERE upper(translate("serialNumber", 'ÑñÁÉÍÓÚÜáéíóúü', 'NnAEIOUUaeiouu')) = ${normalized}
+      LIMIT 2
+    `;
+
+    if (matches.length !== 1) {
+      return null;
+    }
+
+    return this.findById(matches[0].id, includeRelations, tx);
+  }
+
   async findExistingSerials(serials: string[]): Promise<string[]> {
     if (!serials || serials.length === 0) return [];
     const upperSerials = serials.map((s) => s.trim().toUpperCase());

@@ -41,6 +41,11 @@ export interface HardwareItemRepositoryPort {
     includeRelations?: { parent?: boolean; components?: boolean },
     tx?: unknown,
   ): Promise<HardwareItemEntity | null>;
+  findByNormalizedSerial?(
+    normalizedSerial: string,
+    includeRelations?: { parent?: boolean; components?: boolean },
+    tx?: unknown,
+  ): Promise<HardwareItemEntity | null>;
   findExistingSerials(serials: string[]): Promise<string[]>;
   findAll(options?: HardwareItemFilterOptions): Promise<{ items: HardwareItemEntity[]; total: number }>;
   countByCatalogAndLocationAndStatus(
