@@ -12,10 +12,21 @@ export class ScanHardwareItemUseCase {
 
   async execute(code: string): Promise<HardwareItemResponseDto> {
     const cleanCode = code.trim().toUpperCase();
-    const item = await this.hardwareItemRepository.findBySerialNumber(cleanCode, {
+    let item = await this.hardwareItemRepository.findBySerialNumber(cleanCode, {
       parent: true,
       components: true,
     });
+
+    if (!item && this.hardwareItemRepository.findByNormalizedSerial) {
+      const asciiEquivalent = cleanCode
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase();
+      item = await this.hardwareItemRepository.findByNormalizedSerial(asciiEquivalent, {
+        parent: true,
+        components: true,
+      });
+    }
 
     if (!item) {
       throw new NotFoundException(`Hardware item with serial/code "${code}" not found`);
