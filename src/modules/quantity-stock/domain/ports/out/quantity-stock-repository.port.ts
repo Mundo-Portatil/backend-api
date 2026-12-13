@@ -17,6 +17,11 @@ export interface QuantityStockWithCatalog {
   catalogBrand: string;
   catalogModel: string;
   catalogSku: string;
+  catalogProcessor?: string | null;
+  catalogRamCapacity?: string | null;
+  catalogStorageCapacity?: string | null;
+  catalogGpu?: string | null;
+  catalogScreenSize?: string | null;
   isSerialized: boolean;
   minStockThreshold: number;
   locationName: string;
