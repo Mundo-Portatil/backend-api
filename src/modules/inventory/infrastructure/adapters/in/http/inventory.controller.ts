@@ -34,9 +34,9 @@ export class InventoryController {
   @Post('inbound')
   @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN)
   @ApiOperation({
-    summary: 'Ingreso unificado de mercadería al Almacén Central (ADMIN o ENCARGADO_ALMACEN)',
+    summary: 'Ingreso unificado de mercadería al Almacén Central o Puesto (ADMIN o ENCARGADO_ALMACEN)',
     description:
-      'Actualiza el saldo global en QuantityStock y crea registros en HardwareItem únicamente si hasSerialNumbers es true.',
+      'Actualiza el saldo en QuantityStock para la ubicación destino (o Almacén Central por defecto) y crea registros en HardwareItem únicamente si hasSerialNumbers es true.',
   })
   @ApiResponse({ status: 201, description: 'Lote de inventario ingresado exitosamente' })
   @ApiResponse({ status: 400, description: 'Error de validación en cantidades, catálogo o seriales' })

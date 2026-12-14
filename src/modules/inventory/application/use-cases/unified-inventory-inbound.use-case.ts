@@ -70,11 +70,28 @@ export class UnifiedInventoryInboundUseCase {
       throw new BadRequestException('At least one item is required for inbound');
     }
 
-    // 1. Resolve central warehouse
-    const locations = await this.locationRepository.findAll({ active: true });
-    const centralLocation = locations.find((l) => l.type === 'ALMACEN_CENTRAL');
-    if (!centralLocation) {
-      throw new NotFoundException('Active central warehouse (ALMACEN_CENTRAL) not found');
+    // 1. Resolve target location (requested locationId or fallback to active ALMACEN_CENTRAL)
+    let targetLocation;
+    if (dto.locationId !== undefined) {
+      const requestedId = dto.locationId.trim();
+      if (!requestedId) {
+        throw new BadRequestException('El ID de ubicación destino no puede estar vacío');
+      }
+      const requestedLocation = await this.locationRepository.findById(requestedId);
+      if (!requestedLocation) {
+        throw new NotFoundException(`Ubicación con ID "${requestedId}" no encontrada`);
+      }
+      if (!requestedLocation.active) {
+        throw new BadRequestException(`La ubicación "${requestedLocation.name}" se encuentra inactiva`);
+      }
+      targetLocation = requestedLocation;
+    } else {
+      const locations = await this.locationRepository.findAll({ active: true });
+      const centralLocation = locations.find((l) => l.type === 'ALMACEN_CENTRAL');
+      if (!centralLocation) {
+        throw new NotFoundException('Active central warehouse (ALMACEN_CENTRAL) not found');
+      }
+      targetLocation = centralLocation;
     }
 
     // Cache of verified active companies
@@ -236,7 +253,7 @@ export class UnifiedInventoryInboundUseCase {
             const hwEntity = HardwareItemEntity.create({
               serialNumber: rec.serialNumber,
               catalogId: val.catalog.id,
-              locationId: centralLocation.id,
+              locationId: targetLocation.id,
               companyId: rec.companyId,
               color: rec.color,
               status: 'EN_STOCK',
@@ -255,7 +272,7 @@ export class UnifiedInventoryInboundUseCase {
           for (const [compId, count] of countsByCompany.entries()) {
             const updatedStock = await this.quantityStockRepository.upsert(
               val.catalog.id,
-              centralLocation.id,
+              targetLocation.id,
               compId,
               count,
               val.purchasePrice,
@@ -279,7 +296,7 @@ export class UnifiedInventoryInboundUseCase {
           // 4.3 Quantitative items: upsert QuantityStock with companyId
           const updatedStock = await this.quantityStockRepository.upsert(
             val.catalog.id,
-            centralLocation.id,
+            targetLocation.id,
             val.companyId!,
             val.quantity,
             val.purchasePrice,
@@ -310,8 +327,8 @@ export class UnifiedInventoryInboundUseCase {
       module: 'inventory',
       payload: {
         batchId,
-        locationId: centralLocation.id,
-        locationName: centralLocation.name,
+        locationId: targetLocation.id,
+        locationName: targetLocation.name,
         totalItems: results.length,
         totalUnits,
         notes: dto.notes,
@@ -328,8 +345,8 @@ export class UnifiedInventoryInboundUseCase {
 
     return {
       batchId,
-      locationId: centralLocation.id,
-      locationName: centralLocation.name,
+      locationId: targetLocation.id,
+      locationName: targetLocation.name,
       totalItems: results.length,
       totalUnits,
       results,

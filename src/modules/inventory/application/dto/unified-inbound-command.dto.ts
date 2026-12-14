@@ -15,6 +15,7 @@ export interface UnifiedInboundItemCommandDto {
 }
 
 export interface UnifiedInboundCommandDto {
+  locationId?: string;
   items: UnifiedInboundItemCommandDto[];
   notes?: string;
 }
