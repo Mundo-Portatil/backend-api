@@ -24,7 +24,20 @@ describe('UnifiedInventoryInboundUseCase', () => {
     mockLocationRepository = {
       findAll: jest.fn().mockResolvedValue([
         new LocationEntity('loc-central', 'Almacén Central', LocationType.ALMACEN_CENTRAL, true, new Date()),
+        new LocationEntity('loc-puesto-1', 'Puesto 102', LocationType.PUESTO, true, new Date()),
       ]),
+      findById: jest.fn().mockImplementation(async (id: string) => {
+        if (id === 'loc-central') {
+          return new LocationEntity('loc-central', 'Almacén Central', LocationType.ALMACEN_CENTRAL, true, new Date());
+        }
+        if (id === 'loc-puesto-1') {
+          return new LocationEntity('loc-puesto-1', 'Puesto 102', LocationType.PUESTO, true, new Date());
+        }
+        if (id === 'loc-inactive') {
+          return new LocationEntity('loc-inactive', 'Puesto Cerrado', LocationType.PUESTO, false, new Date());
+        }
+        return null;
+      }),
     };
 
     mockQuantityStockRepository = {
@@ -225,5 +238,132 @@ describe('UnifiedInventoryInboundUseCase', () => {
         ],
       }),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  it('debe permitir ingresar inventario serializado y cuantitativo directamente a un puesto específico', async () => {
+    const serializedCatalog = CatalogItemEntity.create({
+      sku: 'LP-ASUS-TUF',
+      brand: 'Asus',
+      model: 'TUF F15',
+      categoryId: 'cat-laptop',
+      isSerialized: true,
+      minStockThreshold: 2,
+      isSecondHand: false,
+      active: true,
+    });
+    const quantityCatalog = CatalogItemEntity.create({
+      sku: 'MO-LOGI-M170',
+      brand: 'Logitech',
+      model: 'M170',
+      categoryId: 'cat-mouse',
+      isSerialized: false,
+      minStockThreshold: 5,
+      isSecondHand: false,
+      active: true,
+    });
+
+    mockCatalogRepository.findById.mockResolvedValue(serializedCatalog);
+    const serialResult = await useCase.execute({
+      locationId: 'loc-puesto-1',
+      items: [
+        {
+          catalogId: serializedCatalog.id,
+          quantity: 1,
+          hasSerialNumbers: true,
+          purchasePrice: 2500,
+          serialEntries: [{ serialNumber: 'SN-PUESTO-001', color: 'Negro', companyId: 'comp-a' }],
+        },
+      ],
+    });
+
+    expect(serialResult.locationId).toBe('loc-puesto-1');
+    expect(serialResult.locationName).toBe('Puesto 102');
+    expect(mockHardwareItemRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        serialNumber: 'SN-PUESTO-001',
+        locationId: 'loc-puesto-1',
+        companyId: 'comp-a',
+      }),
+      expect.anything(),
+    );
+    expect(mockQuantityStockRepository.upsert).toHaveBeenCalledWith(
+      serializedCatalog.id,
+      'loc-puesto-1',
+      'comp-a',
+      1,
+      2500,
+      expect.anything(),
+      { markInbound: true },
+    );
+
+    mockCatalogRepository.findById.mockResolvedValue(quantityCatalog);
+    const qtyResult = await useCase.execute({
+      locationId: 'loc-puesto-1',
+      items: [
+        {
+          catalogId: quantityCatalog.id,
+          quantity: 10,
+          hasSerialNumbers: false,
+          companyId: 'comp-b',
+          purchasePrice: 35,
+        },
+      ],
+    });
+
+    expect(qtyResult.locationId).toBe('loc-puesto-1');
+    expect(qtyResult.locationName).toBe('Puesto 102');
+    expect(mockQuantityStockRepository.upsert).toHaveBeenCalledWith(
+      quantityCatalog.id,
+      'loc-puesto-1',
+      'comp-b',
+      10,
+      35,
+      expect.anything(),
+      { markInbound: true },
+    );
+    expect(mockAuditLogPort.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        action: 'UNIFIED_INVENTORY_INBOUND',
+        payload: expect.objectContaining({
+          locationId: 'loc-puesto-1',
+          locationName: 'Puesto 102',
+        }),
+      }),
+    );
+  });
+
+  it('debe rechazar el ingreso si la ubicación destino no existe, está inactiva o es vacía', async () => {
+    const catalog = CatalogItemEntity.create({
+      sku: 'MO-TEST-LOC',
+      brand: 'Test',
+      model: 'Loc',
+      categoryId: 'cat-1',
+      isSerialized: false,
+      minStockThreshold: 1,
+      isSecondHand: false,
+      active: true,
+    });
+    mockCatalogRepository.findById.mockResolvedValue(catalog);
+
+    await expect(
+      useCase.execute({
+        locationId: 'loc-inactive',
+        items: [{ catalogId: catalog.id, quantity: 2, hasSerialNumbers: false, companyId: 'comp-a' }],
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      useCase.execute({
+        locationId: 'loc-nonexistent',
+        items: [{ catalogId: catalog.id, quantity: 2, hasSerialNumbers: false, companyId: 'comp-a' }],
+      }),
+    ).rejects.toThrow(NotFoundException);
+
+    await expect(
+      useCase.execute({
+        locationId: '   ',
+        items: [{ catalogId: catalog.id, quantity: 2, hasSerialNumbers: false, companyId: 'comp-a' }],
+      }),
+    ).rejects.toThrow(BadRequestException);
   });
 });
