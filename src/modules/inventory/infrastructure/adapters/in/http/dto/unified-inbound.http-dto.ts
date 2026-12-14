@@ -110,9 +110,18 @@ export class UnifiedInboundItemHttpDto implements UnifiedInboundItemCommandDto {
 }
 
 export class UnifiedInboundHttpDto implements UnifiedInboundCommandDto {
+  @ApiPropertyOptional({
+    example: '123e4567-e89b-12d3-a456-426614174000',
+    description:
+      'UUID de la ubicación destino (Almacén Central o Puesto). Si se omite, ingresa al Almacén Central activo.',
+  })
+  @IsUUID('4')
+  @IsOptional()
+  locationId?: string;
+
   @ApiProperty({
     type: [UnifiedInboundItemHttpDto],
-    description: 'Lista de ítems/modelos que componen el ingreso al Almacén Central',
+    description: 'Lista de ítems/modelos que componen el ingreso de mercadería',
   })
   @IsArray()
   @ArrayMinSize(1)
