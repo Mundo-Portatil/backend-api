@@ -93,6 +93,7 @@ export class UpdateCatalogItemUseCase {
       storageCapacity: saved.storageCapacity,
       gpu: saved.gpu,
       screenSize: saved.screenSize,
+      description: saved.description,
       isSerialized: saved.isSerialized,
       minStockThreshold: saved.minStockThreshold,
       isSecondHand: saved.isSecondHand,

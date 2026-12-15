@@ -189,6 +189,7 @@ model ProductCatalog {
   storageCapacity      String?                    // Ej: "512GB SSD", "2TB SSD"
   gpu                  String?                    // Ej: "RTX 3050 4GB", "Integrada"
   screenSize           String?                    // Ej: "15.6”"
+  description          String?                    // Descripción u observaciones opcionales del modelo
 
   isSerialized         Boolean                    @default(true) // true = Con N/S Único. false = Control Cuantitativo.
   minStockThreshold    Int                        @default(2)

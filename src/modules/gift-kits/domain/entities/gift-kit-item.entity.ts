@@ -3,6 +3,11 @@ export interface GiftKitItemCatalogInfo {
   brand: string;
   model: string;
   categoryName: string;
+  processor?: string | null;
+  ramCapacity?: string | null;
+  storageCapacity?: string | null;
+  gpu?: string | null;
+  screenSize?: string | null;
   isSerialized: boolean;
   catalogActive: boolean;
 }

@@ -55,6 +55,14 @@ export class UpdateCatalogItemHttpDto implements UpdateCatalogItemCommandDto {
   @IsOptional()
   screenSize?: string;
 
+  @ApiPropertyOptional({
+    example: 'Incluye teclado retroiluminado español',
+    description: 'Descripción u observaciones opcionales del modelo',
+  })
+  @IsString()
+  @IsOptional()
+  description?: string;
+
   @ApiPropertyOptional({ example: true, description: 'Es serializado' })
   @IsBoolean()
   @IsOptional()

@@ -9,6 +9,7 @@ export interface CatalogItemResponseDto {
   storageCapacity: string | null;
   gpu: string | null;
   screenSize: string | null;
+  description: string | null;
   isSerialized: boolean;
   minStockThreshold: number;
   isSecondHand: boolean;

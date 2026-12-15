@@ -8,6 +8,7 @@ export interface UpdateCatalogItemCommandDto {
   storageCapacity?: string;
   gpu?: string;
   screenSize?: string;
+  description?: string;
   isSerialized?: boolean;
   minStockThreshold?: number;
   isSecondHand?: boolean;

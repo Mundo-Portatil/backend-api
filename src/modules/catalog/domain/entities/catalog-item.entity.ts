@@ -15,6 +15,7 @@ export class CatalogItemEntity {
     public readonly isSecondHand: boolean,
     public readonly active: boolean,
     public readonly createdAt: Date,
+    public readonly description: string | null = null,
   ) {}
 
   static create(props: {
@@ -27,6 +28,7 @@ export class CatalogItemEntity {
     storageCapacity?: string;
     gpu?: string;
     screenSize?: string;
+    description?: string;
     isSerialized?: boolean;
     minStockThreshold?: number;
     isSecondHand?: boolean;
@@ -46,16 +48,17 @@ export class CatalogItemEntity {
       props.brand.trim(),
       props.model.trim(),
       props.categoryId,
-      props.processor?.trim() ?? null,
-      props.ramCapacity?.trim() ?? null,
-      props.storageCapacity?.trim() ?? null,
-      props.gpu?.trim() ?? null,
-      props.screenSize?.trim() ?? null,
+      props.processor?.trim() || null,
+      props.ramCapacity?.trim() || null,
+      props.storageCapacity?.trim() || null,
+      props.gpu?.trim() || null,
+      props.screenSize?.trim() || null,
       props.isSerialized ?? true,
       props.minStockThreshold ?? 2,
       props.isSecondHand ?? false,
       props.active ?? true,
       new Date(),
+      props.description?.trim() || null,
     );
   }
 
@@ -76,6 +79,7 @@ export class CatalogItemEntity {
       this.isSecondHand,
       false,
       this.createdAt,
+      this.description,
     );
   }
 
@@ -89,6 +93,7 @@ export class CatalogItemEntity {
     storageCapacity?: string;
     gpu?: string;
     screenSize?: string;
+    description?: string;
     isSerialized?: boolean;
     minStockThreshold?: number;
     isSecondHand?: boolean;
@@ -118,6 +123,7 @@ export class CatalogItemEntity {
       props.isSecondHand !== undefined ? props.isSecondHand : this.isSecondHand,
       props.active !== undefined ? props.active : this.active,
       this.createdAt,
+      props.description !== undefined ? props.description?.trim() || null : this.description,
     );
   }
 }

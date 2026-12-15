@@ -23,7 +23,7 @@ import { InternalTransferEntity } from '../../domain/entities/internal-transfer.
 import { InternalTransferItemEntity } from '../../domain/entities/internal-transfer-item.entity';
 import type { CreateDirectTransferCommandDto } from '../dto/create-direct-transfer-command.dto';
 import type { TransferDetailResponseDto } from '../dto/transfer-detail-response.dto';
-import { LocationType, Role } from '@prisma/client';
+import { Role } from '@prisma/client';
 
 @Injectable()
 export class CreateDirectTransferUseCase {
@@ -85,17 +85,6 @@ export class CreateDirectTransferUseCase {
     const toLocation = await this.locationRepository.findById(dto.toLocationId);
     if (!toLocation || !toLocation.active) {
       throw new BadRequestException('La ubicación de destino no existe o se encuentra inactiva');
-    }
-
-    const isCentralToPuesto =
-      fromLocation.type === LocationType.ALMACEN_CENTRAL && toLocation.type === LocationType.PUESTO;
-    const isPuestoToCentral =
-      fromLocation.type === LocationType.PUESTO && toLocation.type === LocationType.ALMACEN_CENTRAL;
-
-    if (!isCentralToPuesto && !isPuestoToCentral) {
-      throw new BadRequestException(
-        'El traslado directo solo está permitido entre Almacén Central y un Puesto (en cualquier sentido)',
-      );
     }
 
     // 4. Ámbito de rol: Solo ADMIN y ENCARGADO_ALMACEN pueden ejecutar traslados directos
