@@ -7,6 +7,11 @@ export interface GiftKitItemResponseDto {
   brand: string;
   model: string;
   categoryName: string;
+  processor?: string | null;
+  ramCapacity?: string | null;
+  storageCapacity?: string | null;
+  gpu?: string | null;
+  screenSize?: string | null;
   isSerialized: boolean;
   catalogActive: boolean;
   quantity: number;
@@ -37,6 +42,11 @@ export function mapGiftKitToResponse(kit: GiftKitEntity): GiftKitResponseDto {
       brand: item.catalogInfo?.brand ?? '',
       model: item.catalogInfo?.model ?? '',
       categoryName: item.catalogInfo?.categoryName ?? '',
+      processor: item.catalogInfo?.processor ?? null,
+      ramCapacity: item.catalogInfo?.ramCapacity ?? null,
+      storageCapacity: item.catalogInfo?.storageCapacity ?? null,
+      gpu: item.catalogInfo?.gpu ?? null,
+      screenSize: item.catalogInfo?.screenSize ?? null,
       isSerialized: item.catalogInfo?.isSerialized ?? false,
       catalogActive: item.catalogInfo?.catalogActive ?? true,
       quantity: item.quantity,
