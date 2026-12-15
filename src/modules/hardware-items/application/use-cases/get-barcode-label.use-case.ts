@@ -43,6 +43,7 @@ export class GetBarcodeLabelUseCase {
           ramCapacity: catalogItem.ramCapacity,
           storageCapacity: catalogItem.storageCapacity,
           gpu: catalogItem.gpu,
+          screenSize: catalogItem.screenSize,
         })
       : 'N/A';
 

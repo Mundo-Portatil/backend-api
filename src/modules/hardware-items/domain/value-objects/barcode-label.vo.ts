@@ -17,12 +17,14 @@ export class BarcodeLabelValueObject {
     ramCapacity?: string | null;
     storageCapacity?: string | null;
     gpu?: string | null;
+    screenSize?: string | null;
   }): string {
     const parts: string[] = [];
     if (props.processor) parts.push(props.processor);
     if (props.ramCapacity) parts.push(props.ramCapacity);
     if (props.storageCapacity) parts.push(props.storageCapacity);
     if (props.gpu) parts.push(props.gpu);
+    if (props.screenSize) parts.push(props.screenSize);
     return parts.join(' | ') || 'N/A';
   }
 }
