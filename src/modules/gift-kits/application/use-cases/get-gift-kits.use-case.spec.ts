@@ -11,6 +11,11 @@ describe('GetGiftKitsUseCase', () => {
         brand: 'Razer',
         model: 'DeathAdder',
         categoryName: 'MOUSE',
+        processor: null,
+        ramCapacity: null,
+        storageCapacity: null,
+        gpu: null,
+        screenSize: 'Estándar',
         isSerialized: false,
         catalogActive: false,
       }),
@@ -26,5 +31,6 @@ describe('GetGiftKitsUseCase', () => {
     expect(mockRepo.findAll).toHaveBeenCalledWith({ active: true, search: 'gamer' });
     expect(result).toHaveLength(1);
     expect(result[0].items[0].catalogActive).toBe(false);
+    expect(result[0].items[0].screenSize).toBe('Estándar');
   });
 });

@@ -63,6 +63,14 @@ export class CreateCatalogItemHttpDto implements CreateCatalogItemCommandDto {
   screenSize?: string;
 
   @ApiPropertyOptional({
+    example: 'Incluye teclado retroiluminado español',
+    description: 'Descripción u observaciones opcionales del modelo',
+  })
+  @IsString()
+  @IsOptional()
+  description?: string;
+
+  @ApiPropertyOptional({
     example: true,
     default: true,
     description: 'true = Con N/S individual; false = Control Cuantitativo',

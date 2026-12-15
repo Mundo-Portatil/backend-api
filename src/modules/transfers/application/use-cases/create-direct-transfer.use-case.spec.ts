@@ -103,23 +103,80 @@ describe('CreateDirectTransferUseCase', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
-  it('debe rechazar con 400 Bad Request si el traslado no es entre Almacén Central y un Puesto', async () => {
-    mockLocationRepository.findById.mockImplementation(async (id: string) => {
-      if (id === 'puesto-1') return new LocationEntity('puesto-1', 'Puesto 1', LocationType.PUESTO, true, new Date());
-      if (id === 'puesto-2') return new LocationEntity('puesto-2', 'Puesto 2', LocationType.PUESTO, true, new Date());
-      return null;
-    });
-
+  it('debe rechazar con 400 Bad Request si origen y destino son la misma ubicación', async () => {
     await expect(
       useCase.execute(
         {
           fromLocationId: 'puesto-1',
-          toLocationId: 'puesto-2',
+          toLocationId: 'puesto-1',
           hardwareItemIds: ['hw-1'],
         },
         { id: 'user-admin', role: Role.ADMIN, locationId: null },
       ),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('debe permitir un traslado directo entre dos puestos sincronizando HardwareItem y QuantityStock', async () => {
+    const puesto1 = new LocationEntity('puesto-1', 'Puesto 1', LocationType.PUESTO, true, new Date());
+    const puesto2 = new LocationEntity('puesto-2', 'Puesto 2', LocationType.PUESTO, true, new Date());
+
+    mockLocationRepository.findById.mockImplementation(async (id: string) => {
+      if (id === 'puesto-1') return puesto1;
+      if (id === 'puesto-2') return puesto2;
+      return null;
+    });
+
+    const hwItem = new HardwareItemEntity(
+      'hw-p1',
+      'MP-LP-999',
+      'cat-1',
+      'puesto-1',
+      'comp-1',
+      'EN_STOCK',
+      'Plata',
+      null,
+      1500,
+      new Date(),
+      new Date(),
+    );
+    mockHardwareItemRepository.findById.mockResolvedValue(hwItem);
+    mockQuantityStockRepository.findByCatalogLocationAndCompany.mockResolvedValue(
+      new QuantityStockEntity('stock-p1', 'cat-qty', 'puesto-1', 'comp-1', 10, 25, new Date()),
+    );
+
+    const result = await useCase.execute(
+      {
+        fromLocationId: 'puesto-1',
+        toLocationId: 'puesto-2',
+        hardwareItemIds: ['hw-p1'],
+        quantities: [{ catalogId: 'cat-qty', companyId: 'comp-1', quantity: 4 }],
+      },
+      { id: 'user-admin', role: Role.ADMIN, locationId: null },
+    );
+
+    expect(result.status).toBe('COMPLETED');
+    expect(result.fromLocationId).toBe('puesto-1');
+    expect(result.toLocationId).toBe('puesto-2');
+    expect(mockHardwareItemRepository.update).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'hw-p1', locationId: 'puesto-2' }),
+      expect.anything(),
+    );
+    expect(mockQuantityStockRepository.upsert).toHaveBeenCalledWith(
+      'cat-qty',
+      'puesto-1',
+      'comp-1',
+      -4,
+      undefined,
+      expect.anything(),
+    );
+    expect(mockQuantityStockRepository.upsert).toHaveBeenCalledWith(
+      'cat-qty',
+      'puesto-2',
+      'comp-1',
+      4,
+      25,
+      expect.anything(),
+    );
   });
 
   it('debe rechazar con 403 Forbidden si un VENDEDOR o TECNICO intenta ejecutar un traslado directo', async () => {

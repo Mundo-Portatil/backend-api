@@ -58,6 +58,7 @@ export class GetBatchBarcodeLabelsUseCase {
             ramCapacity: catalogItem.ramCapacity,
             storageCapacity: catalogItem.storageCapacity,
             gpu: catalogItem.gpu,
+            screenSize: catalogItem.screenSize,
           })
         : 'N/A';
 

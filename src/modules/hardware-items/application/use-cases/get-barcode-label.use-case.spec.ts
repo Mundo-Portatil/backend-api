@@ -40,6 +40,7 @@ describe('Barcode Label Use Cases (Individual & Batch)', () => {
     false,
     true,
     new Date('2026-11-01T00:00:00.000Z'),
+    'Descripción interna que no va en la etiqueta',
   );
   const location = new LocationEntity('loc-1', 'Almacén Central', 'ALMACEN_CENTRAL', true, new Date());
 
@@ -77,7 +78,7 @@ describe('Barcode Label Use Cases (Individual & Batch)', () => {
       hardwareItemId: 'hw-1',
       barcodeValue: 'SN-ACER-001',
       title: 'Acer A515-56',
-      specsSummary: 'i5-1135G7 | 16GB DDR4 | 512GB SSD | Iris Xe',
+      specsSummary: 'i5-1135G7 | 16GB DDR4 | 512GB SSD | Iris Xe | 15.6"',
       locationName: 'Almacén Central',
       purchasePrice: 1800,
       entryDate: createdAt,

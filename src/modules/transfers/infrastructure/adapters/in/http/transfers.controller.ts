@@ -46,7 +46,7 @@ export class TransfersController {
 
   @Post('direct')
   @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN)
-  @ApiOperation({ summary: 'Registrar traslado directo inmediato (Almacén Central <-> Puesto)' })
+  @ApiOperation({ summary: 'Registrar traslado directo inmediato (Almacén Central <-> Puesto o Puesto <-> Puesto)' })
   @ApiResponse({ status: 201, description: 'Traslado directo completado exitosamente' })
   @ApiResponse({ status: 400, description: 'Stock insuficiente, ubicaciones inválidas o duplicados' })
   @ApiResponse({ status: 403, description: 'Solo ADMIN y ENCARGADO_ALMACEN pueden ejecutar traslados directos' })

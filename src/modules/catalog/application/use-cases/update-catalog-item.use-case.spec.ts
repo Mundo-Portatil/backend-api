@@ -86,4 +86,33 @@ describe('UpdateCatalogItemUseCase', () => {
   it('debe lanzar 404 si el producto no existe', async () => {
     await expect(useCase.execute('missing-id', { minStockThreshold: 3 })).rejects.toThrow(NotFoundException);
   });
+
+  it('debe permitir actualizar y limpiar el campo opcional description', async () => {
+    const withDescription = await useCase.execute('cat-item-1', {
+      description: '  Incluye mochila y mouse inalámbrico  ',
+    });
+    expect(withDescription.description).toBe('Incluye mochila y mouse inalámbrico');
+
+    existing = new CatalogItemEntity(
+      existing.id,
+      existing.sku,
+      existing.brand,
+      existing.model,
+      existing.categoryId,
+      existing.processor,
+      existing.ramCapacity,
+      existing.storageCapacity,
+      existing.gpu,
+      existing.screenSize,
+      existing.isSerialized,
+      existing.minStockThreshold,
+      existing.isSecondHand,
+      existing.active,
+      existing.createdAt,
+      withDescription.description,
+    );
+
+    const cleared = await useCase.execute('cat-item-1', { description: '   ' });
+    expect(cleared.description).toBeNull();
+  });
 });

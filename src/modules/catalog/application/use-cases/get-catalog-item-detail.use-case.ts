@@ -28,6 +28,7 @@ export class GetCatalogItemDetailUseCase {
         storageCapacity: detail.item.storageCapacity,
         gpu: detail.item.gpu,
         screenSize: detail.item.screenSize,
+        description: detail.item.description,
         isSerialized: detail.item.isSerialized,
         minStockThreshold: detail.item.minStockThreshold,
         isSecondHand: detail.item.isSecondHand,

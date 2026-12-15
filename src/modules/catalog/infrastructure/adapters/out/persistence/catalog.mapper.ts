@@ -19,6 +19,7 @@ export class CatalogMapper {
       raw.isSecondHand,
       raw.active,
       raw.createdAt,
+      raw.description,
     );
   }
 
@@ -32,6 +33,7 @@ export class CatalogMapper {
     storageCapacity: string | null;
     gpu: string | null;
     screenSize: string | null;
+    description: string | null;
     isSerialized: boolean;
     minStockThreshold: number;
     isSecondHand: boolean;
@@ -47,6 +49,7 @@ export class CatalogMapper {
       storageCapacity: entity.storageCapacity,
       gpu: entity.gpu,
       screenSize: entity.screenSize,
+      description: entity.description,
       isSerialized: entity.isSerialized,
       minStockThreshold: entity.minStockThreshold,
       isSecondHand: entity.isSecondHand,

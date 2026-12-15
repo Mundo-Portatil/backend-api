@@ -366,4 +366,30 @@ describe('UnifiedInventoryInboundUseCase', () => {
       }),
     ).rejects.toThrow(BadRequestException);
   });
+
+  it('debe rechazar ingresos con cantidad menor a 1 (0 o negativa)', async () => {
+    const catalog = CatalogItemEntity.create({
+      sku: 'MO-MIN-1',
+      brand: 'Logitech',
+      model: 'M170',
+      categoryId: 'cat-1',
+      isSerialized: false,
+      minStockThreshold: 1,
+      isSecondHand: false,
+      active: true,
+    });
+    mockCatalogRepository.findById.mockResolvedValue(catalog);
+
+    await expect(
+      useCase.execute({
+        items: [{ catalogId: catalog.id, quantity: 0, hasSerialNumbers: false, companyId: 'comp-a' }],
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      useCase.execute({
+        items: [{ catalogId: catalog.id, quantity: -2, hasSerialNumbers: true }],
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
 });
