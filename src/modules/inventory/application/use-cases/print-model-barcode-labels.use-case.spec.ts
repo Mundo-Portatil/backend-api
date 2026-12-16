@@ -132,6 +132,34 @@ describe('PrintModelBarcodeLabelsUseCase', () => {
     expect(labels[0].purchasePrice).toBeNull();
   });
 
+  it('debe incluir description recortada del catálogo o null cuando no tiene descripción', async () => {
+    const labelsWithoutDesc = await useCase.execute({ catalogId: 'cat-1', copies: 1 });
+    expect(labelsWithoutDesc[0].description).toBeNull();
+
+    const catalogWithDesc = new CatalogItemEntity(
+      'cat-1',
+      'LOG-M170-GR',
+      'Logitech',
+      'M170',
+      'cat-mouse',
+      null,
+      null,
+      null,
+      null,
+      null,
+      false,
+      5,
+      false,
+      true,
+      catalogCreatedAt,
+      '  Receptor USB Nano 2.4GHz  ',
+    );
+    mockCatalogRepo.findById.mockResolvedValueOnce(catalogWithDesc);
+
+    const labelsWithDesc = await useCase.execute({ catalogId: 'cat-1', copies: 1 });
+    expect(labelsWithDesc[0].description).toBe('Receptor USB Nano 2.4GHz');
+  });
+
   it('debe lanzar 404 si se pasa un companyId inexistente', async () => {
     await expect(
       useCase.execute({ catalogId: 'cat-1', copies: 1, companyId: 'comp-missing' }),

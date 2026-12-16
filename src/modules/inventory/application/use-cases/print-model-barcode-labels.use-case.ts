@@ -111,6 +111,7 @@ export class PrintModelBarcodeLabelsUseCase {
     ].filter(Boolean);
 
     const specsSummary = specsParts.length > 0 ? specsParts.join(' | ') : 'N/A';
+    const description = catalogItem.description?.trim() || null;
     const title = `${catalogItem.brand} ${catalogItem.model}`;
     const locationName = location.name;
 
@@ -121,6 +122,7 @@ export class PrintModelBarcodeLabelsUseCase {
         barcodeValue: catalogItem.sku,
         title,
         specsSummary,
+        description,
         locationName,
         purchasePrice: resolvedPurchasePrice,
         copyNumber: i,
