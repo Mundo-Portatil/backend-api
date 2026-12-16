@@ -29,9 +29,9 @@ export interface CreateSaleCommandDto {
   companyId?: string;
   locationId: string;
   sellerUserId: string;
-  customerDocType: CustomerDocTypeValue;
+  customerDocType?: CustomerDocTypeValue;
   customerDocNumber?: string;
-  customerName: string;
+  customerName?: string;
   customerAddress?: string;
   paymentMethod: PaymentMethodValue;
   paymentBreakdown?: PaymentBreakdownItem[];

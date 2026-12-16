@@ -28,7 +28,10 @@ import { TRANSACTION_MANAGER_PORT } from '../../../../shared/domain/ports/transa
 import type { TransactionManagerPort } from '../../../../shared/domain/ports/transaction-manager.port';
 import { AUDIT_LOG_PORT } from '../../../../shared/domain/ports/audit-log.port';
 import type { AuditLogPort } from '../../../../shared/domain/ports/audit-log.port';
-import { SaleEntity } from '../../domain/entities/sale.entity';
+import {
+  SaleEntity,
+  type CustomerDocTypeValue,
+} from '../../domain/entities/sale.entity';
 import { SaleItemEntity } from '../../domain/entities/sale-item.entity';
 import { buildSimulatedSunatHash } from '../../domain/services/sunat-payload.util';
 import type {
@@ -138,9 +141,15 @@ export class CreateSaleUseCase {
       if (line.unitPrice < 0) {
         throw new BadRequestException('El precio unitario no puede ser negativo');
       }
-      if (line.isGift && line.unitPrice !== 0) {
+      if (line.isGift) {
+        if (line.unitPrice !== 0) {
+          throw new BadRequestException(
+            'Los productos marcados como regalo (isGift: true) deben tener unitPrice igual a 0',
+          );
+        }
+      } else if (line.unitPrice <= 0) {
         throw new BadRequestException(
-          'Los productos marcados como regalo (isGift: true) deben tener unitPrice igual a 0',
+          'Los productos que no son regalo deben tener un precio de venta mayor a 0',
         );
       }
 
@@ -250,11 +259,9 @@ export class CreateSaleUseCase {
 
     const saleLocation = context.locationsById.get(dto.locationId)!;
     const seller = context.seller;
+    const resolvedCustomer = this.resolveAndValidateCustomer(dto);
 
     const ownCompanyIds = new Set<string>();
-    if (dto.companyId) {
-      ownCompanyIds.add(dto.companyId);
-    }
 
     const seenHardwareIds = new Set<string>();
     const serializedLines: CreateSaleItemCommandDto[] = [];
@@ -377,7 +384,7 @@ export class CreateSaleUseCase {
         }
 
         const sourceLoc = context.locationsById.get(line.sourceLocationId!)!;
-        let resolvedCompanyId = line.companyId ?? dto.companyId;
+        let resolvedCompanyId = line.companyId;
         if (!resolvedCompanyId) {
           const candidates = await this.quantityStockRepository.findAll({
             catalogItemId: line.catalogId,
@@ -390,12 +397,15 @@ export class CreateSaleUseCase {
               `Stock insuficiente para "${catalog.brand} ${catalog.model}" en ${sourceLoc.name}`,
             );
           }
-          if (positive.length > 1) {
+          if (positive.length === 1) {
+            resolvedCompanyId = positive[0].companyId;
+          } else if (dto.companyId && positive.some((c) => c.companyId === dto.companyId)) {
+            resolvedCompanyId = dto.companyId;
+          } else {
             throw new BadRequestException(
               `Existen múltiples empresas con stock de "${catalog.brand} ${catalog.model}" en ${sourceLoc.name}; especifique companyId`,
             );
           }
-          resolvedCompanyId = positive[0].companyId;
         }
 
         const stock = await this.quantityStockRepository.findByCatalogLocationAndCompany(
@@ -452,17 +462,12 @@ export class CreateSaleUseCase {
       });
     }
 
-    if (ownCompanyIds.size > 1) {
-      throw new BadRequestException(
-        'No se pueden mezclar productos de distintas empresas en un mismo comprobante. Genere comprobantes separados por empresa.',
-      );
-    }
-
     const resolvedCompanyId =
-      ownCompanyIds.size === 1 ? Array.from(ownCompanyIds)[0] : dto.companyId;
+      dto.companyId?.trim() ||
+      (ownCompanyIds.size === 1 ? Array.from(ownCompanyIds)[0] : undefined);
     if (!resolvedCompanyId) {
       throw new BadRequestException(
-        'Debe especificar companyId cuando la venta solo contiene productos por pase de terceros',
+        'Debe seleccionar la empresa de facturación (companyId) a nombre de la cual saldrá el comprobante',
       );
     }
 
@@ -601,9 +606,9 @@ export class CreateSaleUseCase {
       locationId: saleLocation.id,
       sellerUserId: seller.id,
       registeredByUserId,
-      customerDocType: dto.customerDocType,
-      customerDocNumber: dto.customerDocNumber ?? null,
-      customerName: dto.customerName,
+      customerDocType: resolvedCustomer.customerDocType,
+      customerDocNumber: resolvedCustomer.customerDocNumber,
+      customerName: resolvedCustomer.customerName,
       customerAddress: dto.customerAddress ?? null,
       observation: dto.observation ?? null,
       paymentMethod: dto.paymentMethod,
@@ -624,26 +629,44 @@ export class CreateSaleUseCase {
   }
 
   private validateCustomerDocument(dto: CreateSaleCommandDto): void {
-    const docNum = dto.customerDocNumber?.trim() ?? '';
+    this.resolveAndValidateCustomer(dto);
+  }
 
-    if (dto.receiptType === 'FACTURA' && dto.customerDocType !== 'RUC') {
-      throw new BadRequestException(
-        'La Factura Electrónica exige customerDocType = RUC y un RUC válido de 11 dígitos',
-      );
-    }
-    if (dto.customerDocType === 'RUC' && !/^\d{11}$/.test(docNum)) {
+  private resolveAndValidateCustomer(dto: CreateSaleCommandDto): {
+    customerDocType: CustomerDocTypeValue;
+    customerDocNumber: string | null;
+    customerName: string;
+  } {
+    const docNum = dto.customerDocNumber?.trim() ?? '';
+    let docType: CustomerDocTypeValue = dto.customerDocType ?? 'SIN_DOC';
+
+    if (!docNum) {
+      docType = 'SIN_DOC';
+    } else if (docType === 'SIN_DOC') {
+      if (/^\d{8}$/.test(docNum)) {
+        docType = 'DNI';
+      } else if (/^\d{11}$/.test(docNum)) {
+        docType = 'RUC';
+      } else {
+        throw new BadRequestException(
+          'El número de documento debe tener 8 dígitos numéricos (DNI) u 11 dígitos numéricos (RUC)',
+        );
+      }
+    } else if (docType === 'RUC' && !/^\d{11}$/.test(docNum)) {
       throw new BadRequestException(
         'El número de documento RUC debe tener exactamente 11 dígitos numéricos',
       );
-    }
-    if (dto.customerDocType === 'DNI' && !/^\d{8}$/.test(docNum)) {
+    } else if (docType === 'DNI' && !/^\d{8}$/.test(docNum)) {
       throw new BadRequestException(
         'El número de documento DNI debe tener exactamente 8 dígitos numéricos',
       );
     }
-    if (!dto.customerName || !dto.customerName.trim()) {
-      throw new BadRequestException('El nombre o razón social del cliente es obligatorio');
-    }
+
+    return {
+      customerDocType: docType,
+      customerDocNumber: docType === 'SIN_DOC' ? null : docNum,
+      customerName: dto.customerName?.trim() ?? '',
+    };
   }
 
   private validatePaymentBreakdown(

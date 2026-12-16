@@ -102,9 +102,9 @@ export class SaleEntity {
     locationId: string;
     sellerUserId: string;
     registeredByUserId: string;
-    customerDocType: CustomerDocTypeValue;
+    customerDocType?: CustomerDocTypeValue;
     customerDocNumber?: string | null;
-    customerName: string;
+    customerName?: string | null;
     customerAddress?: string | null;
     observation?: string | null;
     paymentMethod: PaymentMethodValue;
@@ -115,9 +115,6 @@ export class SaleEntity {
   }): SaleEntity {
     if (!props.items || props.items.length === 0) {
       throw new Error('La venta debe incluir al menos una línea de detalle');
-    }
-    if (!props.customerName || !props.customerName.trim()) {
-      throw new Error('El nombre del cliente es obligatorio');
     }
 
     const series = SaleEntity.resolveSeries(props.receiptType);
@@ -148,9 +145,9 @@ export class SaleEntity {
       props.locationId,
       props.sellerUserId,
       props.registeredByUserId,
-      props.customerDocType,
+      props.customerDocType ?? 'SIN_DOC',
       props.customerDocNumber?.trim() || null,
-      props.customerName.trim(),
+      props.customerName?.trim() ?? '',
       props.customerAddress?.trim() || null,
       'CONTADO',
       props.observation?.trim() || null,
