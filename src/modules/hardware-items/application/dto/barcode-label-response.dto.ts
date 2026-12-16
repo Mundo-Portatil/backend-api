@@ -3,6 +3,7 @@ export interface BarcodeLabelResponseDto {
   barcodeValue: string;
   title: string;
   specsSummary: string;
+  description: string | null;
   locationName: string;
   purchasePrice: number | null;
   entryDate: Date;
