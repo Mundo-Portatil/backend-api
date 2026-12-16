@@ -64,12 +64,14 @@ export class GetBatchBarcodeLabelsUseCase {
 
       const locationName = location ? location.name : 'Mundo Portátiles';
       const purchasePrice = item.purchasePrice ?? null;
+      const description = catalogItem?.description?.trim() || null;
 
       labels.push({
         hardwareItemId: item.id,
         barcodeValue: item.serialNumber,
         title,
         specsSummary,
+        description,
         locationName,
         purchasePrice,
         entryDate: item.createdAt,

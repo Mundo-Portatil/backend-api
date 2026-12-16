@@ -40,7 +40,7 @@ describe('Barcode Label Use Cases (Individual & Batch)', () => {
     false,
     true,
     new Date('2026-11-01T00:00:00.000Z'),
-    'Descripción interna que no va en la etiqueta',
+    '  Teclado español retroiluminado  ',
   );
   const location = new LocationEntity('loc-1', 'Almacén Central', 'ALMACEN_CENTRAL', true, new Date());
 
@@ -79,6 +79,7 @@ describe('Barcode Label Use Cases (Individual & Batch)', () => {
       barcodeValue: 'SN-ACER-001',
       title: 'Acer A515-56',
       specsSummary: 'i5-1135G7 | 16GB DDR4 | 512GB SSD | Iris Xe | 15.6"',
+      description: 'Teclado español retroiluminado',
       locationName: 'Almacén Central',
       purchasePrice: 1800,
       entryDate: createdAt,
@@ -88,7 +89,7 @@ describe('Barcode Label Use Cases (Individual & Batch)', () => {
     });
   });
 
-  it('GetBatchBarcodeLabelsUseCase debe incluir entryDate, color, companyName y companyRuc para cada ítem', async () => {
+  it('GetBatchBarcodeLabelsUseCase debe incluir description, entryDate, color, companyName y companyRuc para cada ítem', async () => {
     const useCase = new GetBatchBarcodeLabelsUseCase(
       mockHardwareRepo,
       mockCatalogRepo,
@@ -102,6 +103,7 @@ describe('Barcode Label Use Cases (Individual & Batch)', () => {
     expect(labels[0]).toEqual(
       expect.objectContaining({
         hardwareItemId: 'hw-1',
+        description: 'Teclado español retroiluminado',
         entryDate: createdAt,
         color: 'Plata',
         companyName: 'Mundo Portátil S.A.C.',
