@@ -12,7 +12,6 @@ import {
   IsEnum,
   IsIn,
   IsInt,
-  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
@@ -131,9 +130,9 @@ export class CreateSaleHttpDto implements CreateSaleCommandDto {
 
   @ApiPropertyOptional({
     example: '10bd5ae0-ad2f-449a-93e3-69bd3f012724',
-    description: 'Obligatorio si la venta solo contiene pases de terceros',
+    description: 'Empresa de facturación a nombre de la cual se emite el comprobante',
   })
-  @IsUUID('4', { message: 'La empresa emisora seleccionada no es válida' })
+  @IsUUID('4', { message: 'La empresa de facturación seleccionada no es válida' })
   @IsOptional()
   companyId?: string;
 
@@ -145,19 +144,20 @@ export class CreateSaleHttpDto implements CreateSaleCommandDto {
   @IsUUID('4', { message: 'El vendedor seleccionado no es válido' })
   sellerUserId: string;
 
-  @ApiProperty({ enum: CustomerDocType, example: 'DNI' })
+  @ApiPropertyOptional({ enum: CustomerDocType, example: 'SIN_DOC', default: 'SIN_DOC' })
   @IsEnum(CustomerDocType, { message: 'El tipo de documento del cliente no es válido' })
-  customerDocType: CustomerDocType;
+  @IsOptional()
+  customerDocType?: CustomerDocType;
 
   @ApiPropertyOptional({ example: '71234567' })
   @IsString({ message: 'El número de documento debe ser texto' })
   @IsOptional()
   customerDocNumber?: string;
 
-  @ApiProperty({ example: 'Juan Pérez Quispe' })
+  @ApiPropertyOptional({ example: 'Juan Pérez Quispe' })
   @IsString({ message: 'El nombre del cliente debe ser texto' })
-  @IsNotEmpty({ message: 'El nombre del cliente es obligatorio' })
-  customerName: string;
+  @IsOptional()
+  customerName?: string;
 
   @ApiPropertyOptional({ example: 'Av. Coronel Mendoza 450, Tacna' })
   @IsString({ message: 'La dirección del cliente debe ser texto' })

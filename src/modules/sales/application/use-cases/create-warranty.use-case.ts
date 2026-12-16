@@ -210,10 +210,20 @@ export class CreateWarrantyUseCase {
             affectedHardwareIds.push(hwToRestock.id);
             affectedSerials.push(hwToRestock.serialNumber);
           } else {
+            let restockCompanyId = originalSale.companyId;
+            if (line.quantityStockId && this.quantityStockRepository.findById) {
+              const originalQs = await this.quantityStockRepository.findById(
+                line.quantityStockId,
+                tx,
+              );
+              if (originalQs?.companyId) {
+                restockCompanyId = originalQs.companyId;
+              }
+            }
             await this.quantityStockRepository.upsert(
               line.catalogId,
               line.sourceLocationId,
-              originalSale.companyId,
+              restockCompanyId,
               line.quantity,
               undefined,
               tx,

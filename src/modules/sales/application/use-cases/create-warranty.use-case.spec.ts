@@ -269,6 +269,49 @@ describe('CreateWarrantyUseCase', () => {
     expect(res.refundAmount).toBe(0);
   });
 
+  it('reingresa ítem cuantitativo a la empresa real de su QuantityStock aunque la boleta haya salido a nombre de otra empresa', async () => {
+    const origSale = buildOriginalSale();
+    const hwDefect = new HardwareItemEntity(
+      'hw-defect',
+      'SN-DEFECT-01',
+      'cat-laptop',
+      'loc-central',
+      'comp-a',
+      'VENDIDO',
+    );
+    mockSaleRepo.findById.mockResolvedValue(origSale);
+    mockHwRepo.findById.mockResolvedValue(hwDefect);
+    mockQsRepo.findById = jest.fn<any>().mockResolvedValue({
+      id: 'qs-mouse',
+      catalogId: 'cat-mouse',
+      locationId: 'loc-puesto',
+      companyId: 'comp-b',
+      quantity: 3,
+    });
+
+    await useCase.execute(
+      {
+        type: 'DEVOLUCION_DINERO',
+        originalSaleId: 'sale-orig',
+        returnedHardwareItemId: 'hw-defect',
+        reason: 'Falla placa',
+        locationId: 'loc-central',
+        restockSaleItemIds: ['si-mouse'],
+      },
+      { id: 'admin-1', role: 'ADMIN' },
+    );
+
+    expect(mockQsRepo.findById).toHaveBeenCalledWith('qs-mouse', expect.anything());
+    expect(mockQsRepo.upsert).toHaveBeenCalledWith(
+      'cat-mouse',
+      'loc-puesto',
+      'comp-b',
+      1,
+      undefined,
+      expect.anything(),
+    );
+  });
+
   it('rechaza si la boleta ya está anulada', async () => {
     const voided = buildOriginalSale().void('Previamente anulada', 'admin-1');
     mockSaleRepo.findById.mockResolvedValue(voided);
