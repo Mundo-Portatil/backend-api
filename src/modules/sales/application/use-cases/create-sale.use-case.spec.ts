@@ -91,17 +91,20 @@ describe('CreateSaleUseCase', () => {
   beforeEach(() => {
     mockSaleRepo = {
       findNextCorrelative: jest.fn<any>().mockResolvedValue(1),
-      create: jest.fn<any>().mockImplementation(async (s: any) => ({
-        ...s,
-        id: 'sale-1',
-        companyName: companyA.name,
-        companyRuc: companyA.ruc,
-        companyAddress: companyA.address,
-        locationName: locPuesto.name,
-        sellerName: seller.name,
-        registeredByName: 'Encargado',
-        items: s.items.map((it: any, idx: number) => ({ ...it, id: `si-${idx}` })),
-      })),
+      create: jest.fn<any>().mockImplementation(async (s: any) => {
+        const comp = s.companyId === 'comp-b' ? companyB : companyA;
+        return {
+          ...s,
+          id: 'sale-1',
+          companyName: comp.name,
+          companyRuc: comp.ruc,
+          companyAddress: comp.address,
+          locationName: locPuesto.name,
+          sellerName: seller.name,
+          registeredByName: 'Encargado',
+          items: s.items.map((it: any, idx: number) => ({ ...it, id: `si-${idx}` })),
+        };
+      }),
     };
     mockHwRepo = {
       findById: jest.fn<any>(),
@@ -266,19 +269,18 @@ describe('CreateSaleUseCase', () => {
     );
   });
 
-  it('rechaza con 400 si se mezclan productos propios de distintas empresas', async () => {
+  it('permite mezclar productos de distintas empresas y emite la boleta a la empresa de facturación elegida', async () => {
     const hwA = new HardwareItemEntity('hw-a', 'SN-A', 'cat-laptop', 'loc-central', 'comp-a', 'EN_STOCK');
     const hwB = new HardwareItemEntity('hw-b', 'SN-B', 'cat-laptop', 'loc-central', 'comp-b', 'EN_STOCK');
     mockHwRepo.findById.mockImplementation(async (id: string) => (id === 'hw-a' ? hwA : hwB));
 
+    // Si hay múltiples empresas en los ítems y no se indica a qué empresa saldrá la boleta, exige companyId
     await expect(
       useCase.execute(
         {
           receiptType: 'BOLETA',
           locationId: 'loc-puesto',
           sellerUserId: 'user-seller',
-          customerDocType: 'SIN_DOC',
-          customerName: 'CLIENTES VARIOS',
           paymentMethod: 'EFECTIVO',
           items: [
             { sourceLocationId: 'loc-central', hardwareItemId: 'hw-a', unitPrice: 2000 },
@@ -287,22 +289,67 @@ describe('CreateSaleUseCase', () => {
         },
         { id: 'user-admin', role: 'ADMIN' },
       ),
-    ).rejects.toThrow(
-      'No se pueden mezclar productos de distintas empresas en un mismo comprobante. Genere comprobantes separados por empresa.',
+    ).rejects.toThrow(/empresa de facturación/);
+
+    // Al elegir companyId = 'comp-b', la boleta sale a nombre de Tacna Tech S.A.C. y cada stock descuenta de su empresa real
+    const res = await useCase.execute(
+      {
+        receiptType: 'BOLETA',
+        companyId: 'comp-b',
+        locationId: 'loc-puesto',
+        sellerUserId: 'user-seller',
+        paymentMethod: 'EFECTIVO',
+        items: [
+          { sourceLocationId: 'loc-central', hardwareItemId: 'hw-a', unitPrice: 2000 },
+          { sourceLocationId: 'loc-central', hardwareItemId: 'hw-b', unitPrice: 2200 },
+        ],
+      },
+      { id: 'user-admin', role: 'ADMIN' },
     );
+
+    expect(res.companyId).toBe('comp-b');
+    expect(res.companyName).toBe('Tacna Tech S.A.C.');
+    expect(res.customerDocType).toBe('SIN_DOC');
+    expect(res.customerName).toBe('');
+    expect(mockSaleRepo.findNextCorrelative).toHaveBeenCalledWith('comp-b', 'B001', expect.anything());
+    expect(mockQsRepo.upsert).toHaveBeenCalledWith('cat-laptop', 'loc-central', 'comp-a', -1, undefined, expect.anything());
+    expect(mockQsRepo.upsert).toHaveBeenCalledWith('cat-laptop', 'loc-central', 'comp-b', -1, undefined, expect.anything());
   });
 
-  it('rechaza con 400 FACTURA sin RUC válido de 11 dígitos o pago MIXTO descuadrado', async () => {
+  it('permite omitir tipo de documento y nombre de cliente, pero valida formato si se ingresa documento o pago MIXTO descuadrado', async () => {
+    const fastFactura = await useCase.execute(
+      {
+        receiptType: 'FACTURA',
+        companyId: 'comp-a',
+        locationId: 'loc-puesto',
+        sellerUserId: 'user-seller',
+        paymentMethod: 'EFECTIVO',
+        items: [
+          {
+            isThirdPartyPass: true,
+            passOriginStore: 'Puesto 115',
+            passBrand: 'HP',
+            passModel: 'Mouse',
+            unitPrice: 50,
+          },
+        ],
+      },
+      { id: 'user-admin', role: 'ADMIN' },
+    );
+    expect(fastFactura.receiptNumber).toBe('F001-00000001');
+    expect(fastFactura.customerDocType).toBe('SIN_DOC');
+    expect(fastFactura.customerDocNumber).toBeNull();
+    expect(fastFactura.customerName).toBe('');
+
     await expect(
       useCase.execute(
         {
-          receiptType: 'FACTURA',
+          receiptType: 'BOLETA',
           companyId: 'comp-a',
           locationId: 'loc-puesto',
           sellerUserId: 'user-seller',
           customerDocType: 'DNI',
-          customerDocNumber: '12345678',
-          customerName: 'Cliente DNI',
+          customerDocNumber: '1234',
           paymentMethod: 'EFECTIVO',
           items: [
             {
@@ -321,12 +368,31 @@ describe('CreateSaleUseCase', () => {
     await expect(
       useCase.execute(
         {
+          receiptType: 'BOLETA',
+          companyId: 'comp-a',
+          locationId: 'loc-puesto',
+          sellerUserId: 'user-seller',
+          paymentMethod: 'EFECTIVO',
+          items: [
+            {
+              sourceLocationId: 'loc-central',
+              hardwareItemId: 'hw-1',
+              unitPrice: 0,
+              isGift: false,
+            },
+          ],
+        },
+        { id: 'user-admin', role: 'ADMIN' },
+      ),
+    ).rejects.toThrow(/mayor a 0/);
+
+    await expect(
+      useCase.execute(
+        {
           receiptType: 'NOTA_VENTA',
           companyId: 'comp-a',
           locationId: 'loc-puesto',
           sellerUserId: 'user-seller',
-          customerDocType: 'SIN_DOC',
-          customerName: 'CLIENTES VARIOS',
           paymentMethod: 'MIXTO',
           paymentBreakdown: [{ method: 'EFECTIVO', amount: 40 }],
           items: [
