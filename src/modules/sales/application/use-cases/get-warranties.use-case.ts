@@ -2,7 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import { WARRANTY_REPOSITORY } from '../../domain/ports/out/warranty-repository.port';
 import type { WarrantyRepositoryPort } from '../../domain/ports/out/warranty-repository.port';
 import type { QueryWarrantiesDto } from '../dto/query-warranties.dto';
-import type { WarrantyResponseDto } from '../dto/warranty-response.dto';
+import {
+  toWarrantyResponseDto,
+  type WarrantyResponseDto,
+} from '../dto/warranty-response.dto';
 
 @Injectable()
 export class GetWarrantiesUseCase {
@@ -39,25 +42,7 @@ export class GetWarrantiesUseCase {
     });
 
     return {
-      items: result.items.map((w) => ({
-        id: w.id,
-        code: w.code,
-        type: w.type,
-        originalSaleId: w.originalSaleId,
-        originalReceiptNumber: w.originalReceiptNumber ?? '',
-        replacementSaleId: w.replacementSaleId,
-        replacementReceiptNumber: w.replacementReceiptNumber ?? null,
-        returnedHardwareItemId: w.returnedHardwareItemId,
-        returnedSerialNumber: w.returnedSerialNumber ?? '',
-        reason: w.reason,
-        refundAmount: w.refundAmount,
-        extraChargedAmount: w.extraChargedAmount,
-        processedByUserId: w.processedByUserId,
-        processedByName: w.processedByName ?? '',
-        locationId: w.locationId,
-        locationName: w.locationName ?? '',
-        createdAt: w.createdAt,
-      })),
+      items: result.items.map((w) => toWarrantyResponseDto(w)),
       total: result.total,
       page,
       limit,

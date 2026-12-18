@@ -65,6 +65,11 @@ export interface SaleRepositoryPort {
   findAll(options?: SaleFilterOptions): Promise<{ items: SaleEntity[]; total: number }>;
   findNextCorrelative(companyId: string, series: string, tx?: unknown): Promise<number>;
   updateVoidStatus(sale: SaleEntity, tx?: unknown): Promise<SaleEntity>;
+  updateReturnStatus(sale: SaleEntity, tx?: unknown): Promise<SaleEntity>;
+  findReturnedQuantitiesBySaleId(
+    saleId: string,
+    tx?: unknown,
+  ): Promise<Map<string, number>>;
   findThirdPartyPasses(
     options?: ThirdPartyPassFilterOptions,
   ): Promise<{ items: ThirdPartyPassRecord[]; total: number }>;

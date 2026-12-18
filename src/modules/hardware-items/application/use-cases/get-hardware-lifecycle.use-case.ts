@@ -52,11 +52,28 @@ export class GetHardwareLifecycleUseCase {
       case 'UPDATE_HARDWARE_ITEM':
         return `Actualización de unidad serializada (N/S: ${payload.serialNumber || 'N/A'})`;
       case 'SALE_CREATED':
-        return `Venta emitida ${payload.receiptNumber ? `(${payload.receiptNumber})` : ''} por ${payload.totalAmount ?? ''}`;
-      case 'WARRANTY_RETURN_CREATED':
-        return `Garantía ${payload.code || ''} (${payload.type || ''}): boleta ${payload.originalReceiptNumber || payload.originalSaleId || ''}`;
-      case 'WARRANTY_ITEM_RESOLVED':
-        return `Resolución de garantía (${payload.resolution || ''}): ${payload.notes || 'Sin observaciones'}`;
+        return payload.isFreeTransfer
+          ? `Transferencia gratuita emitida ${payload.receiptNumber ? `(${payload.receiptNumber})` : ''}`
+          : `Venta emitida ${payload.receiptNumber ? `(${payload.receiptNumber})` : ''} por ${payload.totalAmount ?? ''}`;
+      case 'WARRANTY_RETURN_CREATED': {
+        const typeLabels: Record<string, string> = {
+          DEVOLUCION_DINERO: 'Devolución de dinero',
+          CAMBIO_MISMO_MODELO: 'Cambio por el mismo modelo',
+          CAMBIO_OTRO_MODELO: 'Cambio por otro modelo',
+        };
+        const rawType = payload.type ? String(payload.type) : '';
+        const friendlyType = typeLabels[rawType] ?? rawType;
+        return `Garantía ${payload.code || ''} (${friendlyType}): comprobante ${payload.originalReceiptNumber || payload.originalSaleId || ''}`;
+      }
+      case 'WARRANTY_ITEM_RESOLVED': {
+        const resLabel =
+          payload.resolution === 'REINGRESO_STOCK'
+            ? 'Reingreso a stock'
+            : payload.resolution === 'DE_BAJA'
+              ? 'Baja de garantía'
+              : String(payload.resolution || '');
+        return `Resolución de garantía (${resLabel}): ${payload.notes || 'Sin observaciones'}`;
+      }
       default:
         return `Acción registrada: ${event.action}`;
     }

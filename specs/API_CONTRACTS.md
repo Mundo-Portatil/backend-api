@@ -1580,10 +1580,16 @@ Obtiene el detalle completo de una guía de distribución directa por su UUID o 
 ## 5. Endpoints por Módulo (Fase 3: Ventas, Garantías (POS) y Pases de Terceros — M2)
 
 > **Reglas Clave de Ventas y Garantías (POS):**
-> 1. **Centralización Operativa:** Solo `ADMIN` y `ENCARGADO_ALMACEN` pueden emitir ventas (`POST /sales`), liquidar pases (`PATCH /sales/third-party-passes/:saleItemId/pay`), procesar garantías (`POST /sales/warranties`) y resolver equipos en garantía (`PATCH /sales/warranties/items/:hardwareItemId/resolve`).
+> 1. **Centralización Operativa:** Solo `ADMIN` y `ENCARGADO_ALMACEN` pueden emitir ventas (`POST /sales`), liquidar pases (`PATCH /sales/third-party-passes/:saleItemId/pay`), procesar garantías (`POST /sales/warranties`) y resolver productos en garantía (`PATCH /sales/warranties/pending-items/:warrantyReturnItemId/resolve` y `PATCH /sales/warranties/direct-items/:hardwareItemId/resolve`).
 > 2. **Descuento por Línea (`sourceLocationId`):** Cada línea propia indica su ubicación física de descuento (`ALMACEN_CENTRAL` o `PUESTO`), permitiendo combinar en un comprobante equipos de Almacén Central y accesorios/regalos de un Puesto.
-> 3. **Empresa Única por Comprobante:** Todos los ítems propios en una venta deben pertenecer a la misma `Company`; si se mezclan empresas, responde `400 Bad Request`. Si la venta solo contiene pases de terceros, `companyId` es obligatorio en cabecera.
+> 3. **Bandera Multi-Empresa (`SALES_STRICT_SINGLE_COMPANY`, default `false`):**
+>    - Cuando `strictSingleCompany === false` (modo actual): permite incluir en un mismo comprobante productos de distintas empresas, exigiendo seleccionar `companyId` (empresa emisora del comprobante). Cada línea descuenta y reingresa stock siempre en la **empresa propietaria real** del producto (`hardwareItem.companyId` / `quantityStock.companyId`). Asimismo, `CAMBIO_MISMO_MODELO` permite entregar un reemplazo del mismo `catalogId` perteneciente a cualquier empresa.
+>    - Cuando `strictSingleCompany === true` (modo estricto SUNAT): bloquea mezclar empresas distintas en una misma venta (`400 Bad Request`) y exige que el reemplazo en `CAMBIO_MISMO_MODELO` pertenezca a `originalSale.companyId`.
 > 4. **Correlativos por Empresa:** `receiptNumber` (`B001-00000001`, `F001-00000001`, `NV01-00000001`) es único por `(companyId, receiptNumber)` — dos empresas distintas pueden tener su propio `B001-00000001`.
+
+### 0. Consultar Configuración de Reglas de Ventas (`GET /sales/config`)
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`
+- **Respuesta Exitosa (`200 OK`):** `{ "strictSingleCompany": false }`
 
 ### 1. Registrar Venta Presencial (`POST /sales`)
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
@@ -1677,28 +1683,58 @@ Obtiene el detalle completo de una guía de distribución directa por su UUID o 
 - **Body (`application/json`):** `{ "passAgreedCost"?: number, "passPaidNotes"?: string }`
 - **Respuesta Exitosa (`200 OK`):** `ThirdPartyPassResponseDto` con `passPaid: true` y `passPaidAt`.
 
-### 7. Procesar Garantía Atómica (`POST /sales/warranties`)
+### 7. Procesar Garantía Atómica SUNAT-Ready (`POST /sales/warranties`) — *Fase 3.2*
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
 - **Body (`application/json`):**
-  - `type`: `'DEVOLUCION_DINERO' | 'CAMBIO_EQUIPO'`
-  - `originalSaleId`: UUIDv4
-  - `returnedHardwareItemId`: UUIDv4
+  - `type`: `'DEVOLUCION_DINERO' | 'CAMBIO_MISMO_MODELO' | 'CAMBIO_OTRO_MODELO'`
+  - `originalSaleId`: UUIDv4 (comprobante en estado `EMITIDA` o `DEVUELTA_PARCIAL`)
   - `reason`: `string`
-  - `locationId`: UUIDv4 (sede donde se procesa e ingresa el equipo `EN_GARANTIA`)
-  - `restockSaleItemIds?`: `UUIDv4[]` (otros ítems propios de la boleta original que reingresan a `EN_STOCK`)
-  - `replacementSale?`: Objeto `POST /sales` (obligatorio en `CAMBIO_EQUIPO`, prohibido en `DEVOLUCION_DINERO`)
-- **Respuesta Exitosa (`201 Created`):** `WarrantyResponseDto` (`code: "GAR-XXXXXX"`, `refundAmount`, `extraChargedAmount`, `replacementSale`).
+  - `locationId`: UUIDv4 (sede activa de recepción física)
+  - `items`: `Array` (mínimo 1 producto seleccionado del comprobante):
+    - `saleItemId`: UUIDv4
+    - `quantity`: `number` (`1 <= quantity <= remainingQuantity`)
+    - `disposition`: `'EN_GARANTIA' | 'REINGRESO_STOCK'`
+    - `replacementHardwareItemId?`: UUIDv4 (obligatorio en `CAMBIO_MISMO_MODELO` serializado; si `strictSingleCompany === true`, debe coincidir con `originalSale.companyId`)
+    - `replacementLocationId?`: UUIDv4 (sede de despacho en `CAMBIO_MISMO_MODELO`)
+    - `replacementCompanyId?`: UUIDv4 (empresa del stock cuantitativo a descontar en `CAMBIO_MISMO_MODELO`; si `strictSingleCompany === true`, debe coincidir con `originalSale.companyId`)
+  - `replacementSale?`: Objeto `POST /sales` incluyendo soporte completo de `paymentMethod: 'MIXTO'` + `paymentBreakdown` (obligatorio en `CAMBIO_OTRO_MODELO`)
+- **Respuesta Exitosa (`201 Created`):** `WarrantyResponseDto` con `code: "GAR-XXXXXX"`, `items[]`, `refundAmount`, `extraChargedAmount`, `creditNote` (`BC01`/`FC01`, códigos SUNAT `06` o `07`) y/o `replacementSale`.
 
 ### 8. Listar Garantías (`GET /sales/warranties`)
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` (`VENDEDOR` y `TECNICO` acotados a su `locationId`)
-- **Query Params:** `type`, `locationId`, `search`, `startDate`, `endDate`, `page`, `limit`.
+- **Query Params:** `type` (`DEVOLUCION_DINERO` | `CAMBIO_MISMO_MODELO` | `CAMBIO_OTRO_MODELO`), `locationId`, `search`, `startDate`, `endDate`, `page`, `limit`.
+- **Respuesta Exitosa (`200 OK`):** `{ items: WarrantyResponseDto[], total, page, limit }`.
 
-### 9. Resolver Equipo en Estado `EN_GARANTIA` (`PATCH /sales/warranties/items/:hardwareItemId/resolve`)
+### 9. Obtener Acta de Garantía / Canje Imprimible (`GET /sales/warranties/:id/act`) — *Fase 3.2*
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`
+- **Respuesta Exitosa (`200 OK`):** `WarrantyActResponseDto` (`code`, `typeLabel`, `company`, `customer`, `originalSale`, `receivedItems[]`, `deliveredItems[]`, `financialSummary`, `linkedDocuments`).
+
+### 10. Bandeja Unificada de Productos en Garantía (`GET /sales/warranties/pending-items`) — *Fase 3.2*
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
+- **Query Params:** `resolutionStatus` (`PENDIENTE` default | `REINGRESO_STOCK` | `DE_BAJA`), `locationId`, `companyId`, `search`, `page`, `limit`.
+- **Comportamiento:** Cuando `resolutionStatus = 'PENDIENTE'`, unifica tanto los `WarrantyReturnItem` pendientes (`source: 'WARRANTY_RETURN'`) como los `HardwareItem` puestos manualmente en `status = 'EN_GARANTIA'` sin `WarrantyReturnItem` pendiente (`source: 'DIRECT_INVENTORY'`, `warrantyReturnItemId: null`, `warrantyCode: null`, `originalReceiptNumber: null`).
+- **Respuesta Exitosa (`200 OK`):** `{ items: PendingWarrantyItemResponseDto[], total, page, limit }`.
+
+### 11. Resolver Producto en Garantía por Venta (`PATCH /sales/warranties/pending-items/:warrantyReturnItemId/resolve`) — *Fase 3.2*
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
 - **Body (`application/json`):** `{ "resolution": "REINGRESO_STOCK" | "DE_BAJA", "locationId"?: "UUID (obligatorio en REINGRESO_STOCK)", "notes": "string" }`
-- **Respuesta Exitosa (`200 OK`):** `HardwareItemResponseDto` actualizado a `EN_STOCK` (`+1` en `QuantityStock`) o `DE_BAJA`.
+- **Respuesta Exitosa (`200 OK`):** `ResolvedWarrantyItemResponseDto` (`source: 'WARRANTY_RETURN'`, preservando `QuantityStock.lastInboundAt` y `purchasePrice`).
 
-### 10. Listar Vendedores Elegibles para POS (`GET /sales/sellers`)
+### 12. Resolver Equipo Directo en `EN_GARANTIA` sin Venta (`PATCH /sales/warranties/direct-items/:hardwareItemId/resolve`) — *Fase 3.2*
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
+- **Body (`application/json`):** `{ "resolution": "REINGRESO_STOCK" | "DE_BAJA", "locationId"?: "UUID (obligatorio en REINGRESO_STOCK)", "notes": "string" }`
+- **Respuesta Exitosa (`200 OK`):** `ResolvedWarrantyItemResponseDto` (`source: 'DIRECT_INVENTORY'`, `+1` en `QuantityStock` si reingresa a stock preservando `lastInboundAt` y `purchasePrice`, registrando `WARRANTY_ITEM_RESOLVED` en bitácora).
+
+### 13. Listar Notas de Crédito Electrónicas (`GET /sales/credit-notes`) — *Fase 3.2*
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`
+- **Query Params:** `companyId`, `originalSaleId`, `reasonCode` (`DEVOLUCION_TOTAL` | `DEVOLUCION_POR_ITEM`), `search`, `startDate`, `endDate`, `page`, `limit`.
+- **Respuesta Exitosa (`200 OK`):** `{ items: CreditNoteSummaryResponseDto[], total, page, limit }`.
+
+### 14. Obtener Nota de Crédito Imprimible Formato Ticket (`GET /sales/credit-notes/:id/receipt`) — *Fase 3.2*
+- **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO`
+- **Respuesta Exitosa (`200 OK`):** `CreditNoteReceiptResponseDto` con `series` (`BC01`/`FC01`), `sunatReasonCode` (`06`/`07`), comprobante modificado, únicamente los ítems pagados devueltos (`!isGift`, cuya suma coincide exactamente con `totalAmount`), `taxableAmount`, `igvAmount`, `totalAmount`, `amountInWords` y `qrPayload`.
+
+### 15. Listar Vendedores Elegibles para POS (`GET /sales/sellers`)
 - **Roles Permitidos:** `ADMIN`, `ENCARGADO_ALMACEN`
 - **Query Params:** `locationId` *(opcional, UUIDv4)* para filtrar vendedores asignados a una sede específica.
 - **Respuesta Exitosa (`200 OK`):** Lista ordenada alfabéticamente de usuarios activos con rol `VENDEDOR`, `ENCARGADO_ALMACEN` o `ADMIN` (`{ id, name, role, locationId, locationName }`).
@@ -1820,11 +1856,16 @@ Permite crear plantillas reutilizables de regalos compuestos por productos del c
 | `GET` | `/sales` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Listar ventas con búsqueda por comprobante, serie o cliente |
 | `GET` | `/sales/third-party-passes` | `ADMIN`, `ENCARGADO_ALMACEN` | Bandeja de cuentas por pagar de pases de terceros |
 | `PATCH` | `/sales/third-party-passes/:saleItemId/pay` | `ADMIN`, `ENCARGADO_ALMACEN` | Liquidar / marcar pase de tercero como pagado |
-| `POST` | `/sales/warranties` | `ADMIN`, `ENCARGADO_ALMACEN` | Procesar devolución total o cambio por otro equipo |
-| `GET` | `/sales/warranties` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Listar garantías registradas (`GAR-XXXXXX`) |
-| `PATCH` | `/sales/warranties/items/:hardwareItemId/resolve` | `ADMIN`, `ENCARGADO_ALMACEN` | Reingresar a stock o dar de baja equipo en garantía |
-| `GET` | `/sales/:id` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Detalle completo de venta por UUID o `receiptNumber` (`?companyId=` opcional) |
-| `GET` | `/sales/:id/receipt` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Comprobante estructurado SUNAT-ready para impresión térmica |
+| `POST` | `/sales/warranties` | `ADMIN`, `ENCARGADO_ALMACEN` | Procesar garantía atómica en cualquiera de las 4 modalidades SUNAT-ready |
+| `GET` | `/sales/warranties` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Listar garantías registradas (`GAR-XXXXXX`) con ítems y documentos vinculados |
+| `GET` | `/sales/warranties/:id/act` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Acta de Garantía / Canje estructurada para impresión |
+| `GET` | `/sales/warranties/pending-items` | `ADMIN`, `ENCARGADO_ALMACEN` | Bandeja unificada de productos en garantía (por venta e ingresos directos sin venta) |
+| `PATCH` | `/sales/warranties/pending-items/:warrantyReturnItemId/resolve` | `ADMIN`, `ENCARGADO_ALMACEN` | Resolver producto en garantía proveniente de venta (`REINGRESO_STOCK` o `DE_BAJA`) |
+| `PATCH` | `/sales/warranties/direct-items/:hardwareItemId/resolve` | `ADMIN`, `ENCARGADO_ALMACEN` | Resolver equipo serializado puesto manualmente en `EN_GARANTIA` sin venta |
+| `GET` | `/sales/credit-notes` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Listar Notas de Crédito Electrónicas (`BC01` / `FC01`) |
+| `GET` | `/sales/credit-notes/:id/receipt` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Nota de Crédito estructurada para impresión térmica SUNAT-ready |
+| `GET` | `/sales/:id` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Detalle completo de venta con `returnedQuantity` y `remainingQuantity` por ítem |
+| `GET` | `/sales/:id/receipt` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Comprobante SUNAT-ready para impresión térmica (incluye Transferencia Gratuita) |
 | **Fase 3.1: Kits de Regalo (`Gift Kits`)** | | | |
 | `POST` | `/gift-kits` | `ADMIN`, `ENCARGADO_ALMACEN` | Crear kit de regalo reutilizable con ítems del catálogo |
 | `GET` | `/gift-kits` | `ADMIN`, `ENCARGADO_ALMACEN`, `VENDEDOR`, `TECNICO` | Listar kits de regalo con ítems expandidos (`?active=`, `?search=`) |
@@ -1834,5 +1875,5 @@ Permite crear plantillas reutilizables de regalos compuestos por productos del c
 ---
 
 > [!NOTE]
-> **Actualizado hasta: Fase 3.1 (Kits de Regalo y Ajustes de Etiquetas Térmicas)**
+> **Actualizado hasta: Fase 3.2 (Refactorización Integral de Garantías SUNAT-Ready, Notas de Crédito y Transferencias Gratuitas)**
 > Este documento cubre exhaustivamente todos los contratos del Core (Fase 0), Inventario Multi-Empresa (Fase 1, 1.5 y 1.6), Logística Interna / Distribución de Almacén (Fase 2) y Ventas/Garantías POS (Fase 3). Los contratos de Servicio Técnico/Taller y Cierre de Caja serán incorporados en las fases subsecuentes.

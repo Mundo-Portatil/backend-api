@@ -22,6 +22,7 @@ export interface CreateSaleItemCommandDto {
   quantity?: number;
   unitPrice: number;
   isGift?: boolean;
+  referenceUnitValue?: number;
 }
 
 export interface CreateSaleCommandDto {
@@ -36,5 +37,8 @@ export interface CreateSaleCommandDto {
   paymentMethod: PaymentMethodValue;
   paymentBreakdown?: PaymentBreakdownItem[];
   observation?: string;
+  isFreeTransfer?: boolean;
+  freeTransferLegend?: string;
+  referenceSaleId?: string;
   items: CreateSaleItemCommandDto[];
 }

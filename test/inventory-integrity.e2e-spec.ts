@@ -10,7 +10,7 @@ import {
 } from '../src/shared/domain/ports/password-hasher.port';
 import { PrismaService } from '../src/shared/infrastructure/prisma/prisma.service';
 
-jest.setTimeout(60000);
+jest.setTimeout(120000);
 
 interface CatalogListItemDto {
   id: string;
@@ -415,13 +415,31 @@ describe('Inventory Integrity (e2e)', () => {
             where: {
               OR: [
                 ...(allSaleIds.length ? [{ originalSaleId: { in: allSaleIds } }] : []),
+                ...(allSaleIds.length ? [{ replacementSaleId: { in: allSaleIds } }] : []),
+                ...(allSaleIds.length ? [{ freeTransferSaleId: { in: allSaleIds } }] : []),
                 ...(createdUserIds.length ? [{ processedByUserId: { in: createdUserIds } }] : []),
               ],
             },
           });
         }
 
+        if (allSaleIds.length || createdCompanyIds.length || createdUserIds.length) {
+          await prisma.creditNote.deleteMany({
+            where: {
+              OR: [
+                ...(allSaleIds.length ? [{ originalSaleId: { in: allSaleIds } }] : []),
+                ...(createdCompanyIds.length ? [{ companyId: { in: createdCompanyIds } }] : []),
+                ...(createdUserIds.length ? [{ issuedByUserId: { in: createdUserIds } }] : []),
+              ],
+            },
+          });
+        }
+
         if (allSaleIds.length) {
+          await prisma.sale.updateMany({
+            where: { id: { in: allSaleIds } },
+            data: { originalSaleId: null, referenceSaleId: null },
+          });
           await prisma.saleItem.deleteMany({ where: { saleId: { in: allSaleIds } } });
           await prisma.sale.deleteMany({ where: { id: { in: allSaleIds } } });
         }
@@ -851,13 +869,37 @@ describe('Inventory Integrity (e2e)', () => {
     await assertInventoryIntegrity();
   });
 
-  it('Escenario 5: Ventas multi-ubicación, Kit de Regalo, Pase de Terceros, bloqueo multi-empresa y correlativos independientes', async () => {
+  it('Escenario 5: GET /sales/config y Venta multi-empresa (strictSingleCompany=false) descontando cada QuantityStock de su empresa real', async () => {
+    const configRes = await request(app.getHttpServer())
+      .get('/sales/config')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(configRes.body).toEqual({ strictSingleCompany: false });
+
+    // Ingresar lote de 6 mouses perteneciente a Empresa B en Almacén Central (purchasePrice = 27)
+    await request(app.getHttpServer())
+      .post('/inventory/inbound')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        items: [
+          {
+            catalogId: mouseCatalogId,
+            quantity: 6,
+            hasSerialNumbers: false,
+            companyId: companyBId,
+            purchasePrice: 27,
+          },
+        ],
+        notes: `${prefix} Lote Mouse Empresa B`,
+      })
+      .expect(201);
+
     const lapA1Id = hwIds.get(serials.lapA1)!; // central, companyA
     const lapB1Id = hwIds.get(serials.lapB1)!; // central, companyB
     const lapA5Id = hwIds.get(serials.lapA5)!; // puesto, companyB
     const mocA1Id = hwIds.get(serials.mocA1)!; // puesto, companyA
 
-    // 1. Intento multi-empresa debe rechazarse con 400 sin tocar stock
+    // 1. Mezclar empresas sin elegir companyId de facturación debe rechazarse con 400 sin tocar stock
     await request(app.getHttpServer())
       .post('/sales')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -866,7 +908,7 @@ describe('Inventory Integrity (e2e)', () => {
         locationId: centralLocationId,
         sellerUserId,
         customerDocType: 'SIN_DOC',
-        customerName: 'Cliente Bloqueo Multi-Empresa',
+        customerName: 'Cliente Sin Empresa Facturación',
         paymentMethod: 'EFECTIVO',
         items: [
           {
@@ -887,8 +929,7 @@ describe('Inventory Integrity (e2e)', () => {
 
     await assertInventoryIntegrity();
 
-    // Capturar lastInboundAt previos en Puesto (mouse y mochila) y Central (laptop)
-    const lapCentralBefore = await prisma.quantityStock.findUniqueOrThrow({
+    const lapCentralABefore = await prisma.quantityStock.findUniqueOrThrow({
       where: {
         catalogId_locationId_companyId: {
           catalogId: laptopCatalogId,
@@ -897,16 +938,25 @@ describe('Inventory Integrity (e2e)', () => {
         },
       },
     });
-    const mousePuestoBefore = await prisma.quantityStock.findUniqueOrThrow({
+    const mouseCentralABefore = await prisma.quantityStock.findUniqueOrThrow({
       where: {
         catalogId_locationId_companyId: {
           catalogId: mouseCatalogId,
-          locationId: puestoLocationId,
+          locationId: centralLocationId,
           companyId: companyAId,
         },
       },
     });
-    const mochilaPuestoBefore = await prisma.quantityStock.findUniqueOrThrow({
+    const mouseCentralBBefore = await prisma.quantityStock.findUniqueOrThrow({
+      where: {
+        catalogId_locationId_companyId: {
+          catalogId: mouseCatalogId,
+          locationId: centralLocationId,
+          companyId: companyBId,
+        },
+      },
+    });
+    const mochilaPuestoABefore = await prisma.quantityStock.findUniqueOrThrow({
       where: {
         catalogId_locationId_companyId: {
           catalogId: mochilaCatalogId,
@@ -916,50 +966,25 @@ describe('Inventory Integrity (e2e)', () => {
       },
     });
 
-    // Obtener definición real del Kit de Regalo y expandir líneas isGift=true
-    const kitRes = await request(app.getHttpServer())
-      .get(`/gift-kits/${giftKitId}`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .expect(200);
-    const kitItems = kitRes.body.items as Array<{
-      catalogId: string;
-      isSerialized: boolean;
-      quantity: number;
-    }>;
-    expect(kitItems).toHaveLength(2);
-
-    const expandedKitLines = kitItems.map((ki) =>
-      ki.isSerialized
-        ? {
-            sourceLocationId: puestoLocationId,
-            hardwareItemId: mocA1Id,
-            quantity: 1,
-            unitPrice: 0,
-            isGift: true,
-          }
-        : {
-            sourceLocationId: puestoLocationId,
-            catalogId: ki.catalogId,
-            companyId: companyAId,
-            quantity: ki.quantity,
-            unitPrice: 0,
-            isGift: true,
-          },
-    );
-
-    // 2. Emitir venta válida combinando Central + Kit de Regalo (Puesto) + Pase de Terceros
-    const saleARes = await request(app.getHttpServer())
+    // 2. Venta multi-empresa emitida por Empresa A conteniendo:
+    //    - Laptop de Empresa A (S/ 2500)
+    //    - Mouse por cantidad x2 de Empresa B (S/ 50 c/u = S/ 100)
+    //    - Mouse regalo x1 de Empresa B (S/ 0)
+    //    - Mochila regalo serializada de Empresa A en Puesto (S/ 0)
+    //    - Pase de terceros (S/ 80)
+    const saleMultiRes = await request(app.getHttpServer())
       .post('/sales')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         receiptType: 'BOLETA',
+        companyId: companyAId,
         locationId: centralLocationId,
         sellerUserId,
         customerDocType: 'DNI',
         customerDocNumber: '71234567',
-        customerName: 'Cliente Venta Mixta E2E',
+        customerName: 'Cliente Multi-Empresa E2E',
         paymentMethod: 'EFECTIVO',
-        observation: 'Venta multi-ubicación con kit y pase',
+        observation: 'Venta multi-empresa con regalo y pase',
         items: [
           {
             sourceLocationId: centralLocationId,
@@ -968,7 +993,29 @@ describe('Inventory Integrity (e2e)', () => {
             unitPrice: 2500,
             isGift: false,
           },
-          ...expandedKitLines,
+          {
+            sourceLocationId: centralLocationId,
+            catalogId: mouseCatalogId,
+            companyId: companyBId,
+            quantity: 2,
+            unitPrice: 50,
+            isGift: false,
+          },
+          {
+            sourceLocationId: centralLocationId,
+            catalogId: mouseCatalogId,
+            companyId: companyBId,
+            quantity: 1,
+            unitPrice: 0,
+            isGift: true,
+          },
+          {
+            sourceLocationId: puestoLocationId,
+            hardwareItemId: mocA1Id,
+            quantity: 1,
+            unitPrice: 0,
+            isGift: true,
+          },
           {
             isThirdPartyPass: true,
             passOriginStore: 'Puesto Vecino 999',
@@ -982,37 +1029,35 @@ describe('Inventory Integrity (e2e)', () => {
       })
       .expect(201);
 
-    const saleA = saleARes.body as SaleResponse;
-    createdSaleIds.push(saleA.id);
-    expect(saleA.receiptNumber).toBe('B001-00000001');
-    expect(saleA.companyId).toBe(companyAId);
+    const saleMulti = saleMultiRes.body as SaleResponse;
+    createdSaleIds.push(saleMulti.id);
+    expect(saleMulti.receiptNumber).toBe('B001-00000001');
+    expect(saleMulti.companyId).toBe(companyAId);
+    expect(saleMulti.totalAmount).toBe(2680);
 
-    // Verificar estados de hardware y descuentos exactos por sourceLocationId
-    const lapA1After = await prisma.hardwareItem.findUniqueOrThrow({ where: { id: lapA1Id } });
-    const mocA1After = await prisma.hardwareItem.findUniqueOrThrow({ where: { id: mocA1Id } });
-    expect(lapA1After.status).toBe(ItemStatus.VENDIDO);
-    expect(mocA1After.status).toBe(ItemStatus.VENDIDO);
-
-    const lapCentralAfter = await prisma.quantityStock.findUniqueOrThrow({
-      where: { id: lapCentralBefore.id },
+    // Verificar que cada QuantityStock descontó de su empresa propietaria REAL y NO de companyAId
+    const lapCentralAAfter = await prisma.quantityStock.findUniqueOrThrow({
+      where: { id: lapCentralABefore.id },
     });
-    const mousePuestoAfter = await prisma.quantityStock.findUniqueOrThrow({
-      where: { id: mousePuestoBefore.id },
+    const mouseCentralAAfter = await prisma.quantityStock.findUniqueOrThrow({
+      where: { id: mouseCentralABefore.id },
     });
-    const mochilaPuestoAfter = await prisma.quantityStock.findUniqueOrThrow({
-      where: { id: mochilaPuestoBefore.id },
+    const mouseCentralBAfter = await prisma.quantityStock.findUniqueOrThrow({
+      where: { id: mouseCentralBBefore.id },
+    });
+    const mochilaPuestoAAfter = await prisma.quantityStock.findUniqueOrThrow({
+      where: { id: mochilaPuestoABefore.id },
     });
 
-    expect(lapCentralAfter.quantity).toBe(lapCentralBefore.quantity - 1);
-    expect(mousePuestoAfter.quantity).toBe(mousePuestoBefore.quantity - 1);
-    expect(mochilaPuestoAfter.quantity).toBe(mochilaPuestoBefore.quantity - 1);
-    expect(lapCentralAfter.lastInboundAt.getTime()).toBe(lapCentralBefore.lastInboundAt.getTime());
-    expect(mousePuestoAfter.lastInboundAt.getTime()).toBe(mousePuestoBefore.lastInboundAt.getTime());
-    expect(mochilaPuestoAfter.lastInboundAt.getTime()).toBe(
-      mochilaPuestoBefore.lastInboundAt.getTime(),
+    expect(lapCentralAAfter.quantity).toBe(lapCentralABefore.quantity - 1);
+    expect(mouseCentralAAfter.quantity).toBe(mouseCentralABefore.quantity); // intacto (12)
+    expect(mouseCentralBAfter.quantity).toBe(mouseCentralBBefore.quantity - 3); // 6 - 3 = 3 en Empresa B
+    expect(mochilaPuestoAAfter.quantity).toBe(mochilaPuestoABefore.quantity - 1);
+    expect(mouseCentralBAfter.lastInboundAt.getTime()).toBe(
+      mouseCentralBBefore.lastInboundAt.getTime(),
     );
 
-    // 3. Empresa B también debe emitir su primer correlativo B001-00000001 sin colisión
+    // 3. Empresa B emite su propio correlativo B001-00000001 sin colisión
     const saleBRes = await request(app.getHttpServer())
       .post('/sales')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -1041,64 +1086,166 @@ describe('Inventory Integrity (e2e)', () => {
     await assertInventoryIntegrity();
   });
 
-  it('Escenario 6: Garantías (DEVOLUCION_DINERO + CAMBIO_EQUIPO) y resolución (REINGRESO_STOCK + DE_BAJA)', async () => {
-    const lapA1Id = hwIds.get(serials.lapA1)!; // vendida en Boleta A (B001-00000001 de companyA)
-    const lapA2Id = hwIds.get(serials.lapA2)!; // en central (companyA)
-    const lapA3Id = hwIds.get(serials.lapA3)!; // en puesto (companyA)
+  it('Escenario 6: DEVOLUCION_DINERO parcial (NC 07) y total (NC 06) reingresando regalo sano a su empresa real', async () => {
+    const lapA1Id = hwIds.get(serials.lapA1)!;
 
-    const salesOfA = await prisma.sale.findFirstOrThrow({
+    const saleMulti = await prisma.sale.findFirstOrThrow({
       where: { companyId: companyAId, receiptNumber: 'B001-00000001' },
       include: { items: true },
     });
-    const mouseGiftLine = salesOfA.items.find(
+    const laptopPaidLine = saleMulti.items.find((i) => i.itemId === lapA1Id)!;
+    const mousePaidLine = saleMulti.items.find(
+      (i) => i.catalogId === mouseCatalogId && !i.isGift,
+    )!;
+    const mouseGiftLine = saleMulti.items.find(
       (i) => i.catalogId === mouseCatalogId && i.isGift,
     )!;
-    expect(mouseGiftLine).toBeDefined();
+    const passPaidLine = saleMulti.items.find((i) => i.isThirdPartyPass)!;
 
-    const mousePuestoBeforeWarranty = await prisma.quantityStock.findUniqueOrThrow({
+    const mouseCentralABefore = await prisma.quantityStock.findUniqueOrThrow({
       where: {
         catalogId_locationId_companyId: {
           catalogId: mouseCatalogId,
-          locationId: puestoLocationId,
+          locationId: centralLocationId,
           companyId: companyAId,
         },
       },
     });
+    const mouseCentralBBefore = await prisma.quantityStock.findUniqueOrThrow({
+      where: {
+        catalogId_locationId_companyId: {
+          catalogId: mouseCatalogId,
+          locationId: centralLocationId,
+          companyId: companyBId,
+        },
+      },
+    });
 
-    // 1. DEVOLUCION_DINERO sobre venta A con reingreso del accesorio sano (mouse del kit)
-    const w1Res = await request(app.getHttpServer())
+    // 1. Devolución PARCIAL: 1 mouse pagado con falla (EN_GARANTIA) + 1 mouse regalo sano (REINGRESO_STOCK)
+    const partialRes = await request(app.getHttpServer())
       .post('/sales/warranties')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         type: 'DEVOLUCION_DINERO',
-        originalSaleId: salesOfA.id,
-        returnedHardwareItemId: lapA1Id,
-        reason: 'Falla de encendido dentro de garantía E2E',
+        originalSaleId: saleMulti.id,
+        reason: 'Devolución parcial de mouse con falla + regalo sano E2E',
         locationId: centralLocationId,
-        restockSaleItemIds: [mouseGiftLine.id],
+        items: [
+          {
+            saleItemId: mousePaidLine.id,
+            quantity: 1,
+            disposition: 'EN_GARANTIA',
+          },
+          {
+            saleItemId: mouseGiftLine.id,
+            quantity: 1,
+            disposition: 'REINGRESO_STOCK',
+          },
+        ],
       })
       .expect(201);
-    expect(w1Res.body.type).toBe('DEVOLUCION_DINERO');
 
-    const saleAAfterW1 = await prisma.sale.findUniqueOrThrow({ where: { id: salesOfA.id } });
-    const lapA1AfterW1 = await prisma.hardwareItem.findUniqueOrThrow({ where: { id: lapA1Id } });
-    const mousePuestoAfterW1 = await prisma.quantityStock.findUniqueOrThrow({
-      where: { id: mousePuestoBeforeWarranty.id },
+    expect(partialRes.body.refundAmount).toBe(50);
+    expect(partialRes.body.creditNoteNumber).toBe('BC01-00000001');
+    expect(partialRes.body.creditNoteReasonCode).toBe('DEVOLUCION_POR_ITEM');
+
+    const cnPartialReceipt = await request(app.getHttpServer())
+      .get(`/sales/credit-notes/${partialRes.body.creditNoteId as string}/receipt`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(cnPartialReceipt.body.sunatReasonCode).toBe('07');
+    expect(cnPartialReceipt.body.items).toHaveLength(1);
+    expect(cnPartialReceipt.body.totalAmount).toBe(50);
+
+    const saleAfterPartial = await prisma.sale.findUniqueOrThrow({
+      where: { id: saleMulti.id },
     });
-    expect(saleAAfterW1.status).toBe('ANULADA');
-    expect(lapA1AfterW1.status).toBe(ItemStatus.EN_GARANTIA);
-    expect(mousePuestoAfterW1.quantity).toBe(mousePuestoBeforeWarranty.quantity + mouseGiftLine.quantity);
+    expect(saleAfterPartial.status).toBe('DEVUELTA_PARCIAL');
 
-    // 2. Emitir venta para lapA2 (companyA) y ejecutar CAMBIO_EQUIPO entregando lapA3
-    const sale2Res = await request(app.getHttpServer())
+    // El regalo sano que salió de Empresa B regresa +1 a Empresa B (3 -> 4), y el mouse fallado en EN_GARANTIA NO suma stock vendible
+    const mouseCentralAAfterPartial = await prisma.quantityStock.findUniqueOrThrow({
+      where: { id: mouseCentralABefore.id },
+    });
+    const mouseCentralBAfterPartial = await prisma.quantityStock.findUniqueOrThrow({
+      where: { id: mouseCentralBBefore.id },
+    });
+    expect(mouseCentralAAfterPartial.quantity).toBe(mouseCentralABefore.quantity);
+    expect(mouseCentralBAfterPartial.quantity).toBe(mouseCentralBBefore.quantity + 1);
+    expect(mouseCentralBAfterPartial.lastInboundAt.getTime()).toBe(
+      mouseCentralBBefore.lastInboundAt.getTime(),
+    );
+
+    await assertInventoryIntegrity();
+
+    // 2. Devolución TOTAL del saldo restante pagado (laptop S/ 2500 + 1 mouse pagado restante S/ 50 + pase S/ 80 = S/ 2630)
+    const totalRes = await request(app.getHttpServer())
+      .post('/sales/warranties')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        type: 'DEVOLUCION_DINERO',
+        originalSaleId: saleMulti.id,
+        reason: 'Devolución total del saldo restante del comprobante E2E',
+        locationId: centralLocationId,
+        items: [
+          {
+            saleItemId: laptopPaidLine.id,
+            quantity: 1,
+            disposition: 'EN_GARANTIA',
+          },
+          {
+            saleItemId: mousePaidLine.id,
+            quantity: 1,
+            disposition: 'EN_GARANTIA',
+          },
+          {
+            saleItemId: passPaidLine.id,
+            quantity: 1,
+            disposition: 'EN_GARANTIA',
+          },
+        ],
+      })
+      .expect(201);
+
+    expect(totalRes.body.refundAmount).toBe(2630);
+    expect(totalRes.body.creditNoteNumber).toBe('BC01-00000002');
+    expect(totalRes.body.creditNoteReasonCode).toBe('DEVOLUCION_TOTAL');
+
+    const cnTotalReceipt = await request(app.getHttpServer())
+      .get(`/sales/credit-notes/${totalRes.body.creditNoteId as string}/receipt`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(cnTotalReceipt.body.sunatReasonCode).toBe('06');
+    expect(cnTotalReceipt.body.totalAmount).toBe(2630);
+
+    const saleAfterTotal = await prisma.sale.findUniqueOrThrow({
+      where: { id: saleMulti.id },
+    });
+    const lapA1AfterTotal = await prisma.hardwareItem.findUniqueOrThrow({
+      where: { id: lapA1Id },
+    });
+    expect(saleAfterTotal.status).toBe('ANULADA');
+    expect(lapA1AfterTotal.status).toBe(ItemStatus.EN_GARANTIA);
+
+    await assertInventoryIntegrity();
+  });
+
+  it('Escenario 7: CAMBIO_MISMO_MODELO cruzando empresas (serie y cantidad) sin NC + CAMBIO_OTRO_MODELO con pago MIXTO', async () => {
+    const lapA2Id = hwIds.get(serials.lapA2)!; // central, companyA (EN_STOCK)
+    const lapB1Id = hwIds.get(serials.lapB1)!; // central, companyB (EN_STOCK)
+    const lapA3Id = hwIds.get(serials.lapA3)!; // puesto, companyA (EN_STOCK)
+    const lapA5Id = hwIds.get(serials.lapA5)!; // vendido en saleB (companyB)
+
+    // 1. Emitir Boleta en Empresa A con lapA2 (companyA) + 2 mouses (companyA)
+    const saleSameRes = await request(app.getHttpServer())
       .post('/sales')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         receiptType: 'BOLETA',
+        companyId: companyAId,
         locationId: centralLocationId,
         sellerUserId,
         customerDocType: 'SIN_DOC',
-        customerName: 'Cliente Para Cambio E2E',
+        customerName: 'Cliente Cambio Mismo Modelo E2E',
         paymentMethod: 'EFECTIVO',
         items: [
           {
@@ -1107,53 +1254,212 @@ describe('Inventory Integrity (e2e)', () => {
             quantity: 1,
             unitPrice: 2500,
           },
+          {
+            sourceLocationId: centralLocationId,
+            catalogId: mouseCatalogId,
+            companyId: companyAId,
+            quantity: 2,
+            unitPrice: 45,
+          },
         ],
       })
       .expect(201);
-    const sale2 = sale2Res.body as SaleResponse;
-    createdSaleIds.push(sale2.id);
+    const saleSame = saleSameRes.body as SaleResponse;
+    createdSaleIds.push(saleSame.id);
+    const sameLapLine = saleSame.items.find((i) => i.itemId === lapA2Id)!;
+    const sameMouseLine = saleSame.items.find((i) => i.catalogId === mouseCatalogId)!;
 
-    const w2Res = await request(app.getHttpServer())
+    const lapCentralBBefore = await prisma.quantityStock.findUniqueOrThrow({
+      where: {
+        catalogId_locationId_companyId: {
+          catalogId: laptopCatalogId,
+          locationId: centralLocationId,
+          companyId: companyBId,
+        },
+      },
+    });
+    const mouseCentralABefore = await prisma.quantityStock.findUniqueOrThrow({
+      where: {
+        catalogId_locationId_companyId: {
+          catalogId: mouseCatalogId,
+          locationId: centralLocationId,
+          companyId: companyAId,
+        },
+      },
+    });
+    const mouseCentralBBefore = await prisma.quantityStock.findUniqueOrThrow({
+      where: {
+        catalogId_locationId_companyId: {
+          catalogId: mouseCatalogId,
+          locationId: centralLocationId,
+          companyId: companyBId,
+        },
+      },
+    });
+
+    // Ejecutar CAMBIO_MISMO_MODELO entregando reemplazos de Empresa B (empresa diferente a la boleta original de Empresa A)
+    const wSameRes = await request(app.getHttpServer())
       .post('/sales/warranties')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        type: 'CAMBIO_EQUIPO',
-        originalSaleId: sale2.id,
-        returnedHardwareItemId: lapA2Id,
-        reason: 'Cambio por unidad operativa E2E',
+        type: 'CAMBIO_MISMO_MODELO',
+        originalSaleId: saleSame.id,
+        reason: 'Canje mismo modelo entregando unidades de Empresa B E2E',
+        locationId: centralLocationId,
+        items: [
+          {
+            saleItemId: sameLapLine.id,
+            quantity: 1,
+            disposition: 'EN_GARANTIA',
+            replacementHardwareItemId: lapB1Id,
+          },
+          {
+            saleItemId: sameMouseLine.id,
+            quantity: 2,
+            disposition: 'EN_GARANTIA',
+            replacementLocationId: centralLocationId,
+            replacementCompanyId: companyBId,
+          },
+        ],
+      })
+      .expect(201);
+
+    expect(wSameRes.body.creditNoteId).toBeNull();
+    expect(wSameRes.body.replacementSaleId).toBeNull();
+    expect(wSameRes.body.refundAmount).toBe(0);
+    expect(wSameRes.body.extraChargedAmount).toBe(0);
+
+    const saleSameAfter = await prisma.sale.findUniqueOrThrow({
+      where: { id: saleSame.id },
+    });
+    const lapA2After = await prisma.hardwareItem.findUniqueOrThrow({
+      where: { id: lapA2Id },
+    });
+    const lapB1After = await prisma.hardwareItem.findUniqueOrThrow({
+      where: { id: lapB1Id },
+    });
+    const lapCentralBAfter = await prisma.quantityStock.findUniqueOrThrow({
+      where: { id: lapCentralBBefore.id },
+    });
+    const mouseCentralAAfter = await prisma.quantityStock.findUniqueOrThrow({
+      where: { id: mouseCentralABefore.id },
+    });
+    const mouseCentralBAfter = await prisma.quantityStock.findUniqueOrThrow({
+      where: { id: mouseCentralBBefore.id },
+    });
+
+    expect(saleSameAfter.status).toBe('EMITIDA'); // boleta original intacta sin NC
+    expect(lapA2After.status).toBe(ItemStatus.EN_GARANTIA);
+    expect(lapB1After.status).toBe(ItemStatus.VENDIDO);
+    expect(lapCentralBAfter.quantity).toBe(lapCentralBBefore.quantity - 1); // -1 en Empresa B
+    expect(mouseCentralAAfter.quantity).toBe(mouseCentralABefore.quantity); // Empresa A intacta
+    expect(mouseCentralBAfter.quantity).toBe(mouseCentralBBefore.quantity - 2); // -2 en Empresa B
+
+    await assertInventoryIntegrity();
+
+    // 2. Ejecutar CAMBIO_OTRO_MODELO con pago MIXTO sobre saleB (B001-00000001 de Empresa B, S/ 2450)
+    const saleB = await prisma.sale.findFirstOrThrow({
+      where: { companyId: companyBId, receiptNumber: 'B001-00000001' },
+      include: { items: true },
+    });
+    const saleBLapLine = saleB.items.find((i) => i.itemId === lapA5Id)!;
+
+    const lapPuestoABefore = await prisma.quantityStock.findUniqueOrThrow({
+      where: {
+        catalogId_locationId_companyId: {
+          catalogId: laptopCatalogId,
+          locationId: puestoLocationId,
+          companyId: companyAId,
+        },
+      },
+    });
+
+    const wOtherRes = await request(app.getHttpServer())
+      .post('/sales/warranties')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        type: 'CAMBIO_OTRO_MODELO',
+        originalSaleId: saleB.id,
+        reason: 'Cambio por otro equipo con pago MIXTO E2E',
         locationId: puestoLocationId,
+        items: [
+          {
+            saleItemId: saleBLapLine.id,
+            quantity: 1,
+            disposition: 'EN_GARANTIA',
+          },
+        ],
         replacementSale: {
           receiptType: 'BOLETA',
+          companyId: companyAId,
           locationId: puestoLocationId,
           sellerUserId,
           customerDocType: 'SIN_DOC',
-          customerName: 'Cliente Para Cambio E2E',
-          paymentMethod: 'EFECTIVO',
+          customerName: 'Cliente Cambio Pago Mixto E2E',
+          paymentMethod: 'MIXTO',
+          paymentBreakdown: [
+            { method: 'YAPE', amount: 1600 },
+            { method: 'EFECTIVO', amount: 1100 },
+          ],
           items: [
             {
               sourceLocationId: puestoLocationId,
               hardwareItemId: lapA3Id,
               quantity: 1,
-              unitPrice: 2500,
+              unitPrice: 2700,
             },
           ],
         },
       })
       .expect(201);
-    const replacementSale = w2Res.body.replacementSale as SaleResponse;
+
+    const replacementSale = wOtherRes.body.replacementSale as SaleResponse;
     expect(replacementSale).toBeDefined();
     createdSaleIds.push(replacementSale.id);
-    expect(replacementSale.originalSaleId).toBe(sale2.id);
+    expect(wOtherRes.body.creditNoteReasonCode).toBe('DEVOLUCION_TOTAL');
+    expect(wOtherRes.body.extraChargedAmount).toBe(250);
+    expect(wOtherRes.body.refundAmount).toBe(0);
 
-    const sale2AfterW2 = await prisma.sale.findUniqueOrThrow({ where: { id: sale2.id } });
-    const lapA2AfterW2 = await prisma.hardwareItem.findUniqueOrThrow({ where: { id: lapA2Id } });
-    const lapA3AfterW2 = await prisma.hardwareItem.findUniqueOrThrow({ where: { id: lapA3Id } });
-    expect(sale2AfterW2.status).toBe('ANULADA');
-    expect(lapA2AfterW2.status).toBe(ItemStatus.EN_GARANTIA);
-    expect(lapA3AfterW2.status).toBe(ItemStatus.VENDIDO);
+    const saleBAfter = await prisma.sale.findUniqueOrThrow({ where: { id: saleB.id } });
+    const lapA5After = await prisma.hardwareItem.findUniqueOrThrow({ where: { id: lapA5Id } });
+    const lapA3After = await prisma.hardwareItem.findUniqueOrThrow({ where: { id: lapA3Id } });
+    const lapPuestoAAfter = await prisma.quantityStock.findUniqueOrThrow({
+      where: { id: lapPuestoABefore.id },
+    });
 
-    // 3. Resolver equipos en garantía: lapA1 -> REINGRESO_STOCK en puesto; lapA2 -> DE_BAJA
-    const lapPuestoBeforeResolve = await prisma.quantityStock.findUnique({
+    expect(saleBAfter.status).toBe('ANULADA');
+    expect(lapA5After.status).toBe(ItemStatus.EN_GARANTIA);
+    expect(lapA3After.status).toBe(ItemStatus.VENDIDO);
+    expect(lapPuestoAAfter.quantity).toBe(lapPuestoABefore.quantity - 1);
+
+    await assertInventoryIntegrity();
+  });
+
+  it('Escenario 8: Resolución de productos en garantía (serializado, por cantidad e ingreso directo sin venta) en REINGRESO_STOCK y DE_BAJA', async () => {
+    const lapA1Id = hwIds.get(serials.lapA1)!; // EN_GARANTIA (companyA)
+    const lapA5Id = hwIds.get(serials.lapA5)!; // EN_GARANTIA (companyB)
+    const mocA2Id = hwIds.get(serials.mocA2)!; // EN_STOCK en central (companyA)
+    const mocA3Id = hwIds.get(serials.mocA3)!; // EN_STOCK en central (companyA)
+
+    const pendingItemsInDb = await prisma.warrantyReturnItem.findMany({
+      where: {
+        resolutionStatus: 'PENDIENTE',
+        catalogId: { in: createdCatalogIds },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    const pendingLapA1 = pendingItemsInDb.find((i) => i.hardwareItemId === lapA1Id)!;
+    const pendingLapA5 = pendingItemsInDb.find((i) => i.hardwareItemId === lapA5Id)!;
+    const pendingMouseItemsB = pendingItemsInDb.filter(
+      (i) => i.catalogId === mouseCatalogId && i.companyId === companyBId,
+    );
+    expect(pendingLapA1).toBeDefined();
+    expect(pendingLapA5).toBeDefined();
+    expect(pendingMouseItemsB.length).toBeGreaterThanOrEqual(2);
+
+    // 1. Serializado por garantía: REINGRESO_STOCK (lapA1 -> puestoLocationId, companyA) y DE_BAJA (lapA5 -> companyB)
+    const lapPuestoABefore = await prisma.quantityStock.findUniqueOrThrow({
       where: {
         catalogId_locationId_companyId: {
           catalogId: laptopCatalogId,
@@ -1164,41 +1470,167 @@ describe('Inventory Integrity (e2e)', () => {
     });
 
     await request(app.getHttpServer())
-      .patch(`/sales/warranties/items/${lapA1Id}/resolve`)
+      .patch(`/sales/warranties/pending-items/${pendingLapA1.id}/resolve`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         resolution: 'REINGRESO_STOCK',
         locationId: puestoLocationId,
-        notes: 'Reparado y verificado E2E',
+        notes: 'Laptop reparada y reingresada a puesto E2E',
       })
       .expect(200);
 
-    const lapPuestoAfterResolve = await prisma.quantityStock.findUniqueOrThrow({
+    const lapPuestoAAfter = await prisma.quantityStock.findUniqueOrThrow({
+      where: { id: lapPuestoABefore.id },
+    });
+    expect(lapPuestoAAfter.quantity).toBe(lapPuestoABefore.quantity + 1);
+    expect(lapPuestoAAfter.lastInboundAt.getTime()).toBe(
+      lapPuestoABefore.lastInboundAt.getTime(),
+    );
+    expect(Number(lapPuestoAAfter.purchasePrice)).toBe(
+      Number(lapPuestoABefore.purchasePrice),
+    );
+
+    const lapDecommRes = await request(app.getHttpServer())
+      .patch(`/sales/warranties/pending-items/${pendingLapA5.id}/resolve`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        resolution: 'DE_BAJA',
+        notes: 'Placa irrecuperable E2E',
+      })
+      .expect(200);
+    expect(lapDecommRes.body.hardwareStatus).toBe('DE_BAJA');
+
+    // 2. Por cantidad por garantía: REINGRESO_STOCK vuelve a su empresa real (companyBId) sin tocar lastInboundAt ni purchasePrice; DE_BAJA no suma stock
+    const mouseCentralBBefore = await prisma.quantityStock.findUniqueOrThrow({
       where: {
         catalogId_locationId_companyId: {
-          catalogId: laptopCatalogId,
-          locationId: puestoLocationId,
+          catalogId: mouseCatalogId,
+          locationId: centralLocationId,
+          companyId: companyBId,
+        },
+      },
+    });
+
+    await request(app.getHttpServer())
+      .patch(`/sales/warranties/pending-items/${pendingMouseItemsB[0].id}/resolve`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        resolution: 'REINGRESO_STOCK',
+        locationId: centralLocationId,
+        notes: 'Mouse cambiado por proveedor y reingresado E2E',
+      })
+      .expect(200);
+
+    const mouseCentralBAfterRestock = await prisma.quantityStock.findUniqueOrThrow({
+      where: { id: mouseCentralBBefore.id },
+    });
+    expect(mouseCentralBAfterRestock.quantity).toBe(
+      mouseCentralBBefore.quantity + pendingMouseItemsB[0].quantity,
+    );
+    expect(mouseCentralBAfterRestock.lastInboundAt.getTime()).toBe(
+      mouseCentralBBefore.lastInboundAt.getTime(),
+    );
+    expect(Number(mouseCentralBAfterRestock.purchasePrice)).toBe(
+      Number(mouseCentralBBefore.purchasePrice),
+    );
+
+    await request(app.getHttpServer())
+      .patch(`/sales/warranties/pending-items/${pendingMouseItemsB[1].id}/resolve`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        resolution: 'DE_BAJA',
+        notes: 'Mouse descartado por daño físico E2E',
+      })
+      .expect(200);
+
+    const mouseCentralBAfterDecomm = await prisma.quantityStock.findUniqueOrThrow({
+      where: { id: mouseCentralBBefore.id },
+    });
+    expect(mouseCentralBAfterDecomm.quantity).toBe(mouseCentralBAfterRestock.quantity);
+
+    // 3. Ingreso directo sin venta (DIRECT_INVENTORY) en ambos caminos: REINGRESO_STOCK (mocA3) y DE_BAJA (mocA2)
+    const mocCentralBeforeManual = await prisma.quantityStock.findUniqueOrThrow({
+      where: {
+        catalogId_locationId_companyId: {
+          catalogId: mochilaCatalogId,
+          locationId: centralLocationId,
           companyId: companyAId,
         },
       },
     });
-    expect(lapPuestoAfterResolve.quantity).toBe((lapPuestoBeforeResolve?.quantity ?? 0) + 1);
 
-    const decommResolveRes = await request(app.getHttpServer())
-      .patch(`/sales/warranties/items/${lapA2Id}/resolve`)
+    await request(app.getHttpServer())
+      .patch(`/hardware-items/${mocA3Id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'EN_GARANTIA' })
+      .expect(200);
+
+    const pendingQueueRes = await request(app.getHttpServer())
+      .get('/sales/warranties/pending-items')
+      .query({ search: serials.mocA3 })
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    const directRow = (
+      pendingQueueRes.body.items as Array<{
+        source: string;
+        warrantyReturnItemId: string | null;
+        warrantyCode: string | null;
+        hardwareItemId: string | null;
+      }>
+    ).find((row) => row.hardwareItemId === mocA3Id);
+    expect(directRow).toBeDefined();
+    expect(directRow!.source).toBe('DIRECT_INVENTORY');
+
+    await request(app.getHttpServer())
+      .patch(`/sales/warranties/direct-items/${mocA3Id}/resolve`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        resolution: 'REINGRESO_STOCK',
+        locationId: centralLocationId,
+        notes: 'Unidad directa revisada y reingresada a stock E2E',
+      })
+      .expect(200);
+
+    const mocCentralAfterDirectRestock = await prisma.quantityStock.findUniqueOrThrow({
+      where: { id: mocCentralBeforeManual.id },
+    });
+    expect(mocCentralAfterDirectRestock.quantity).toBe(mocCentralBeforeManual.quantity);
+    expect(mocCentralAfterDirectRestock.lastInboundAt.getTime()).toBe(
+      mocCentralBeforeManual.lastInboundAt.getTime(),
+    );
+    expect(Number(mocCentralAfterDirectRestock.purchasePrice)).toBe(
+      Number(mocCentralBeforeManual.purchasePrice),
+    );
+
+    // Segundo equipo directo (mocA2) -> DE_BAJA sin sumar stock
+    await request(app.getHttpServer())
+      .patch(`/hardware-items/${mocA2Id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'EN_GARANTIA' })
+      .expect(200);
+
+    const directDecommRes = await request(app.getHttpServer())
+      .patch(`/sales/warranties/direct-items/${mocA2Id}/resolve`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         resolution: 'DE_BAJA',
-        notes: 'Sin reparación E2E',
+        notes: 'Unidad directa dada de baja E2E',
       })
       .expect(200);
-    expect(decommResolveRes.body.status).toBe('DE_BAJA');
+    expect(directDecommRes.body.hardwareStatus).toBe('DE_BAJA');
+
+    const mocCentralAfterDirectDecomm = await prisma.quantityStock.findUniqueOrThrow({
+      where: { id: mocCentralBeforeManual.id },
+    });
+    expect(mocCentralAfterDirectDecomm.quantity).toBe(
+      mocCentralBeforeManual.quantity - 1,
+    );
 
     await assertInventoryIntegrity();
   });
 
-  it('Escenario 7: Desactivar producto con stock lo envía al final en GET /catalog conservando totalStock y reactivarlo lo preserva', async () => {
-    // Desactivar mochilaCatalogId (conserva 2 unidades en central: mocA2 y mocA3)
+  it('Escenario 9: Desactivar producto con stock lo envía al final en GET /catalog conservando totalStock y reactivarlo lo preserva', async () => {
+    // Desactivar mochilaCatalogId (conserva 1 unidad en central: mocA3)
     await request(app.getHttpServer())
       .patch(`/catalog/${mochilaCatalogId}`)
       .set('Authorization', `Bearer ${adminToken}`)
@@ -1215,7 +1647,7 @@ describe('Inventory Integrity (e2e)', () => {
     const lastItem = itemsInactive[itemsInactive.length - 1];
     expect(lastItem.id).toBe(mochilaCatalogId);
     expect(lastItem.active).toBe(false);
-    expect(lastItem.totalStock).toBe(2);
+    expect(lastItem.totalStock).toBe(1);
 
     await assertInventoryIntegrity();
 
@@ -1231,7 +1663,7 @@ describe('Inventory Integrity (e2e)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
     expect(detailReactivated.body.item.active).toBe(true);
-    expect(detailReactivated.body.totalStockOverall).toBe(2);
+    expect(detailReactivated.body.totalStockOverall).toBe(1);
 
     await assertInventoryIntegrity();
   });

@@ -121,6 +121,15 @@ export class CreateSaleItemHttpDto implements CreateSaleItemCommandDto {
   @IsBoolean()
   @IsOptional()
   isGift?: boolean;
+
+  @ApiPropertyOptional({
+    example: 45.0,
+    description: 'Valor referencial unitario obligatorio (> 0) en transferencia gratuita',
+  })
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  referenceUnitValue?: number;
 }
 
 export class CreateSaleHttpDto implements CreateSaleCommandDto {
@@ -181,6 +190,30 @@ export class CreateSaleHttpDto implements CreateSaleCommandDto {
   @IsString({ message: 'La observación debe ser texto' })
   @IsOptional()
   observation?: string;
+
+  @ApiPropertyOptional({
+    example: false,
+    description: 'true para comprobante de transferencia gratuita (S/ 0.00)',
+  })
+  @IsBoolean()
+  @IsOptional()
+  isFreeTransfer?: boolean;
+
+  @ApiPropertyOptional({
+    example:
+      'TRANSFERENCIA GRATUITA DE UN BIEN Y/O SERVICIO PRESTADO GRATUITAMENTE',
+  })
+  @IsString()
+  @IsOptional()
+  freeTransferLegend?: string;
+
+  @ApiPropertyOptional({
+    example: '8c4e4f50-8fef-4b08-9590-59469407fe12',
+    description: 'UUID del comprobante original referenciado en transferencia gratuita',
+  })
+  @IsUUID('4')
+  @IsOptional()
+  referenceSaleId?: string;
 
   @ApiProperty({ type: [CreateSaleItemHttpDto] })
   @IsArray({ message: 'Los productos de la venta deben enviarse como una lista' })

@@ -5,22 +5,26 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { WARRANTY_REPOSITORY } from '../../domain/ports/out/warranty-repository.port';
+import type { WarrantyRepositoryPort } from '../../domain/ports/out/warranty-repository.port';
 import { HARDWARE_ITEM_REPOSITORY } from '../../../hardware-items/domain/ports/out/hardware-item-repository.port';
 import type { HardwareItemRepositoryPort } from '../../../hardware-items/domain/ports/out/hardware-item-repository.port';
-import { QUANTITY_STOCK_REPOSITORY } from '../../../quantity-stock/domain/ports/out/quantity-stock-repository.port';
-import type { QuantityStockRepositoryPort } from '../../../quantity-stock/domain/ports/out/quantity-stock-repository.port';
 import { LOCATION_REPOSITORY } from '../../../locations/domain/ports/out/location-repository.port';
 import type { LocationRepositoryPort } from '../../../locations/domain/ports/out/location-repository.port';
-import { TRANSACTION_MANAGER_PORT } from '../../../../shared/domain/ports/transaction-manager.port';
-import type { TransactionManagerPort } from '../../../../shared/domain/ports/transaction-manager.port';
+import { QUANTITY_STOCK_REPOSITORY } from '../../../quantity-stock/domain/ports/out/quantity-stock-repository.port';
+import type { QuantityStockRepositoryPort } from '../../../quantity-stock/domain/ports/out/quantity-stock-repository.port';
 import { AUDIT_LOG_PORT } from '../../../../shared/domain/ports/audit-log.port';
 import type { AuditLogPort } from '../../../../shared/domain/ports/audit-log.port';
-import type { HardwareItemResponseDto } from '../../../hardware-items/application/dto/hardware-item-response.dto';
+import { TRANSACTION_MANAGER_PORT } from '../../../../shared/domain/ports/transaction-manager.port';
+import type { TransactionManagerPort } from '../../../../shared/domain/ports/transaction-manager.port';
+import type { ResolvedWarrantyItemResponseDto } from '../dto/pending-warranty-item-response.dto';
 import type { ResolveWarrantyItemCommandDto } from '../dto/resolve-warranty-item-command.dto';
 
 @Injectable()
 export class ResolveWarrantyItemUseCase {
   constructor(
+    @Inject(WARRANTY_REPOSITORY)
+    private readonly warrantyRepository: WarrantyRepositoryPort,
     @Inject(HARDWARE_ITEM_REPOSITORY)
     private readonly hardwareItemRepository: HardwareItemRepositoryPort,
     @Inject(QUANTITY_STOCK_REPOSITORY)
@@ -34,14 +38,14 @@ export class ResolveWarrantyItemUseCase {
   ) {}
 
   async execute(
-    hardwareItemId: string,
+    warrantyReturnItemId: string,
     dto: ResolveWarrantyItemCommandDto,
     user: { id: string; role: string },
     ipAddress?: string,
-  ): Promise<HardwareItemResponseDto> {
+  ): Promise<ResolvedWarrantyItemResponseDto> {
     if (user.role !== 'ADMIN' && user.role !== 'ENCARGADO_ALMACEN') {
       throw new ForbiddenException(
-        'Solo ADMIN y ENCARGADO_ALMACEN pueden resolver equipos en garantía',
+        'Solo ADMIN y ENCARGADO_ALMACEN pueden resolver productos en garantía',
       );
     }
 
@@ -52,50 +56,130 @@ export class ResolveWarrantyItemUseCase {
     if (dto.resolution === 'REINGRESO_STOCK') {
       if (!dto.locationId) {
         throw new BadRequestException(
-          'Debe especificar locationId activo para reingresar el equipo a stock',
+          'Debe seleccionar una sede activa para reingresar el producto a stock',
         );
       }
       const location = await this.locationRepository.findById(dto.locationId);
       if (!location || !location.active) {
         throw new BadRequestException(
-          'La ubicación destino indicada no existe o está inactiva',
+          'La sede destino seleccionada no existe o se encuentra inactiva',
         );
       }
     }
 
-    const saved = await this.transactionManager.runInTransaction(async (tx) => {
-      const hw = await this.hardwareItemRepository.findById(
-        hardwareItemId,
-        undefined,
+    const result = await this.transactionManager.runInTransaction(async (tx) => {
+      const found = await this.warrantyRepository.findWarrantyItemById(
+        warrantyReturnItemId,
         tx,
       );
-      if (!hw) {
+      if (!found) {
         throw new NotFoundException(
-          `Equipo serializado con ID "${hardwareItemId}" no encontrado`,
+          `Ítem de garantía con ID "${warrantyReturnItemId}" no encontrado`,
         );
       }
-      if (hw.status !== 'EN_GARANTIA') {
+
+      const { item, warranty, originalCompanyId } = found;
+      if (
+        item.disposition !== 'EN_GARANTIA' ||
+        item.resolutionStatus !== 'PENDIENTE'
+      ) {
         throw new BadRequestException(
-          `El equipo con serie ${hw.serialNumber} debe estar en estado EN_GARANTIA (actual: ${hw.status})`,
+          `El producto "${item.descriptionSnapshot}" ya fue resuelto o no se encuentra pendiente de garantía (estado: ${item.resolutionStatus})`,
         );
       }
 
-      const resolvedHw = hw.resolveWarranty(dto.resolution, dto.locationId);
-      const updated = await this.hardwareItemRepository.update(resolvedHw, tx);
+      let hardwareStatus: 'EN_STOCK' | 'DE_BAJA' | null = null;
+      let resolvedCompanyId = item.companyId ?? originalCompanyId;
+      let resolvedLocationId: string | null =
+        dto.resolution === 'REINGRESO_STOCK' ? dto.locationId! : warranty.locationId;
+      let resolvedSerialNumber = item.serialNumberSnapshot;
 
-      if (dto.resolution === 'REINGRESO_STOCK') {
-        // Nunca alterar lastInboundAt ni sobrescribir purchasePrice existente con null
-        await this.quantityStockRepository.upsert(
-          hw.catalogId,
-          dto.locationId!,
-          hw.companyId,
-          1,
-          hw.purchasePrice ?? undefined,
+      if (item.hardwareItemId) {
+        const hw = await this.hardwareItemRepository.findById(
+          item.hardwareItemId,
+          undefined,
           tx,
         );
+        if (!hw) {
+          throw new NotFoundException(
+            `Equipo serializado con ID "${item.hardwareItemId}" no encontrado`,
+          );
+        }
+        if (hw.status !== 'EN_GARANTIA') {
+          throw new BadRequestException(
+            `El equipo con serie ${hw.serialNumber} debe estar en estado EN_GARANTIA (actual: ${hw.status})`,
+          );
+        }
+
+        const updatedHw = await this.hardwareItemRepository.update(
+          hw.resolveWarranty(dto.resolution, dto.locationId),
+          tx,
+        );
+        hardwareStatus = updatedHw.status as 'EN_STOCK' | 'DE_BAJA';
+        resolvedCompanyId = updatedHw.companyId;
+        resolvedLocationId = updatedHw.locationId;
+        resolvedSerialNumber = updatedHw.serialNumber;
+
+        if (dto.resolution === 'REINGRESO_STOCK') {
+          const existingQs =
+            await this.quantityStockRepository.findByCatalogLocationAndCompany?.(
+              updatedHw.catalogId,
+              dto.locationId!,
+              updatedHw.companyId,
+              tx,
+            );
+          const priceToKeep =
+            existingQs && existingQs.purchasePrice !== null
+              ? undefined
+              : (updatedHw.purchasePrice ?? undefined);
+
+          await this.quantityStockRepository.upsert(
+            updatedHw.catalogId,
+            dto.locationId!,
+            updatedHw.companyId,
+            1,
+            priceToKeep,
+            tx,
+          );
+        }
+      } else {
+        if (dto.resolution === 'REINGRESO_STOCK') {
+          if (!item.catalogId) {
+            throw new BadRequestException(
+              `El producto "${item.descriptionSnapshot}" no posee catálogo asociado para reingreso a stock`,
+            );
+          }
+          await this.quantityStockRepository.upsert(
+            item.catalogId,
+            dto.locationId!,
+            resolvedCompanyId,
+            item.quantity,
+            undefined,
+            tx,
+          );
+        }
       }
 
-      return updated;
+      const resolvedItemEntity = item.resolve(
+        dto.resolution,
+        user.id,
+        dto.resolution === 'REINGRESO_STOCK' ? dto.locationId! : null,
+        dto.notes,
+      );
+
+      const savedItem = await this.warrantyRepository.resolveWarrantyItem(
+        resolvedItemEntity,
+        tx,
+      );
+
+      return {
+        savedItem,
+        warrantyCode: warranty.code,
+        hardwareStatus,
+        resolvedCompanyId,
+        resolvedLocationId,
+        resolvedSerialNumber,
+      };
     });
 
     await this.auditLogPort.record({
@@ -103,29 +187,36 @@ export class ResolveWarrantyItemUseCase {
       action: 'WARRANTY_ITEM_RESOLVED',
       module: 'sales',
       payload: {
-        itemId: saved.id,
-        serialNumber: saved.serialNumber,
+        source: 'WARRANTY_RETURN',
+        warrantyReturnItemId: result.savedItem.id,
+        warrantyCode: result.warrantyCode,
+        itemId: result.savedItem.hardwareItemId,
+        hardwareItemId: result.savedItem.hardwareItemId,
+        serialNumber: result.resolvedSerialNumber,
+        catalogId: result.savedItem.catalogId,
+        companyId: result.resolvedCompanyId,
+        quantity: result.savedItem.quantity,
         resolution: dto.resolution,
-        locationId: saved.locationId,
+        locationId: result.resolvedLocationId,
         notes: dto.notes.trim(),
       },
       ipAddress,
     });
 
     return {
-      id: saved.id,
-      serialNumber: saved.serialNumber,
-      color: saved.color,
-      companyId: saved.companyId,
-      companyName: saved.companyName,
-      companyRuc: saved.companyRuc,
-      catalogId: saved.catalogId,
-      locationId: saved.locationId,
-      status: saved.status,
-      parentChassisId: saved.parentChassisId,
-      purchasePrice: saved.purchasePrice,
-      createdAt: saved.createdAt,
-      updatedAt: saved.updatedAt,
+      source: 'WARRANTY_RETURN',
+      warrantyReturnItemId: result.savedItem.id,
+      hardwareItemId: result.savedItem.hardwareItemId,
+      serialNumber: result.resolvedSerialNumber,
+      catalogId: result.savedItem.catalogId,
+      companyId: result.resolvedCompanyId,
+      locationId: result.resolvedLocationId,
+      quantity: result.savedItem.quantity,
+      resolution: dto.resolution,
+      resolutionStatus: dto.resolution,
+      hardwareStatus: result.hardwareStatus,
+      resolvedAt: result.savedItem.resolvedAt ?? new Date(),
+      notes: dto.notes.trim(),
     };
   }
 }

@@ -72,6 +72,7 @@ enum ReceiptType {
 
 enum SaleStatus {
   EMITIDA
+  DEVUELTA_PARCIAL
   ANULADA
 }
 
@@ -89,7 +90,26 @@ enum SunatStatus {
 
 enum WarrantyType {
   DEVOLUCION_DINERO
-  CAMBIO_EQUIPO
+  CAMBIO_MISMO_MODELO
+  CAMBIO_OTRO_MODELO
+  CAMBIO_REGALO_OTRO_MODELO
+}
+
+enum WarrantyItemDisposition {
+  EN_GARANTIA
+  REINGRESO_STOCK
+}
+
+enum WarrantyResolutionStatus {
+  NO_APLICA
+  PENDIENTE
+  REINGRESO_STOCK
+  DE_BAJA
+}
+
+enum CreditNoteReasonCode {
+  DEVOLUCION_TOTAL
+  DEVOLUCION_POR_ITEM
 }
 
 // ==========================================
@@ -112,50 +132,57 @@ model User {
   transfersCreated     InternalTransfer[]         @relation("TransferCreatedBy")
   auditLogs            AuditLog[]
   ordersTech           TechnicalServiceOrder[]
-  salesAsSeller        Sale[]                     @relation("SaleSeller")
-  salesRegistered      Sale[]                     @relation("SaleRegisteredBy")
-  salesVoided          Sale[]                     @relation("SaleVoidedBy")
-  warrantiesProcessed  WarrantyReturn[]           @relation("WarrantyProcessedBy")
+  salesAsSeller         Sale[]                     @relation("SaleSeller")
+  salesRegistered       Sale[]                     @relation("SaleRegisteredBy")
+  salesVoided           Sale[]                     @relation("SaleVoidedBy")
+  warrantiesProcessed   WarrantyReturn[]           @relation("WarrantyProcessedBy")
+  creditNotesIssued     CreditNote[]               @relation("CreditNoteIssuedBy")
+  warrantyItemsResolved WarrantyReturnItem[]       @relation("WarrantyItemResolvedBy")
 
   @@map("users")
 }
 
 model Location {
-  id              String             @id @default(uuid())
-  name            String             // Ej: "Almacén Central", "Puesto 102"
-  type            LocationType       @default(PUESTO)
-  active          Boolean            @default(true)
-  createdAt       DateTime           @default(now())
+  id                       String               @id @default(uuid())
+  name                     String               // Ej: "Almacén Central", "Puesto 102"
+  type                     LocationType         @default(PUESTO)
+  active                   Boolean              @default(true)
+  createdAt                DateTime             @default(now())
 
-  users           User[]
-  items           HardwareItem[]
-  quantityStocks  QuantityStock[]
-  sourceTransfers InternalTransfer[] @relation("TransferFromLocation")
-  targetTransfers InternalTransfer[] @relation("TransferToLocation")
-  cashClosings    CashClosing[]
-  audits          AuditSession[]
-  sales           Sale[]             @relation("SaleLocation")
-  saleItemsSource SaleItem[]         @relation("SaleItemSourceLocation")
-  warranties      WarrantyReturn[]   @relation("WarrantyLocation")
+  users                    User[]
+  items                    HardwareItem[]
+  quantityStocks           QuantityStock[]
+  sourceTransfers          InternalTransfer[]   @relation("TransferFromLocation")
+  targetTransfers          InternalTransfer[]   @relation("TransferToLocation")
+  cashClosings             CashClosing[]
+  audits                   AuditSession[]
+  sales                    Sale[]               @relation("SaleLocation")
+  saleItemsSource          SaleItem[]           @relation("SaleItemSourceLocation")
+  warranties               WarrantyReturn[]     @relation("WarrantyLocation")
+  warrantyItemsResolved    WarrantyReturnItem[] @relation("WarrantyItemResolvedLocation")
+  warrantyItemsReplacement WarrantyReturnItem[] @relation("WarrantyItemReplacementLocation")
 
   @@map("locations")
 }
 
 model Company {
-  id             String                 @id @default(uuid())
-  name           String                 @unique
-  ruc            String                 @unique
-  address        String
-  phone          String?
-  receiptTerms   String?
-  active         Boolean                @default(true)
-  createdAt      DateTime               @default(now())
-  updatedAt      DateTime               @updatedAt
+  id                       String                 @id @default(uuid())
+  name                     String                 @unique
+  ruc                      String                 @unique
+  address                  String
+  phone                    String?
+  receiptTerms             String?
+  active                   Boolean                @default(true)
+  createdAt                DateTime               @default(now())
+  updatedAt                DateTime               @updatedAt
 
-  hardwareItems  HardwareItem[]
-  quantityStocks QuantityStock[]
-  transferItems  InternalTransferItem[]
-  sales          Sale[]
+  hardwareItems            HardwareItem[]
+  quantityStocks           QuantityStock[]
+  transferItems            InternalTransferItem[]
+  sales                    Sale[]
+  creditNotes              CreditNote[]
+  warrantyReturnItems      WarrantyReturnItem[]   @relation("WarrantyItemCompany")
+  warrantyReplacementItems WarrantyReturnItem[]   @relation("WarrantyItemReplacementCompany")
 
   @@map("companies")
 }
@@ -203,6 +230,7 @@ model ProductCatalog {
   transferItems        InternalTransferItem[]
   saleItems            SaleItem[]
   giftKitItems         GiftKitItem[]
+  warrantyReturnItems  WarrantyReturnItem[]
 
   @@index([categoryId, active])
   @@map("product_catalog")
@@ -234,10 +262,12 @@ model HardwareItem {
   catalog         ProductCatalog @relation(fields: [catalogId], references: [id])
   location        Location       @relation(fields: [locationId], references: [id])
 
-  saleItems       SaleItem[]
-  transferItems   InternalTransferItem[]
-  serviceItems    ServiceItem[]
-  warrantyReturns WarrantyReturn[]
+  saleItems            SaleItem[]
+  transferItems        InternalTransferItem[]
+  serviceItems         ServiceItem[]
+  warrantyReturns      WarrantyReturn[]
+  warrantyReturnItems  WarrantyReturnItem[] @relation("WarrantyItemReturnedHw")
+  warrantyReplacements WarrantyReturnItem[] @relation("WarrantyItemReplacementHw")
 
   @@index([companyId])
   @@index([catalogId, status])
@@ -300,6 +330,9 @@ model Sale {
   status             SaleStatus      @default(EMITIDA)
   sunatStatus        SunatStatus     @default(PENDIENTE_ENVIO)
   sunatHash          String?
+  isFreeTransfer     Boolean         @default(false)
+  freeTransferLegend String?
+  referenceSaleId    String?
   originalSaleId     String?
   voidReason         String?
   voidedAt           DateTime?
@@ -307,16 +340,20 @@ model Sale {
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
 
-  company               Company         @relation(fields: [companyId], references: [id])
-  location              Location        @relation("SaleLocation", fields: [locationId], references: [id])
-  seller                User            @relation("SaleSeller", fields: [sellerUserId], references: [id])
-  registeredBy          User            @relation("SaleRegisteredBy", fields: [registeredByUserId], references: [id])
-  voidedBy              User?           @relation("SaleVoidedBy", fields: [voidedByUserId], references: [id])
-  originalSale          Sale?           @relation("SaleReplacementChain", fields: [originalSaleId], references: [id])
-  replacementSales      Sale[]          @relation("SaleReplacementChain")
-  items                 SaleItem[]
-  warrantyAsOriginal    WarrantyReturn? @relation("WarrantyOriginalSale")
-  warrantyAsReplacement WarrantyReturn? @relation("WarrantyReplacementSale")
+  company                Company          @relation(fields: [companyId], references: [id])
+  location               Location         @relation("SaleLocation", fields: [locationId], references: [id])
+  seller                 User             @relation("SaleSeller", fields: [sellerUserId], references: [id])
+  registeredBy           User             @relation("SaleRegisteredBy", fields: [registeredByUserId], references: [id])
+  voidedBy               User?            @relation("SaleVoidedBy", fields: [voidedByUserId], references: [id])
+  referenceSale          Sale?            @relation("SaleFreeTransferRef", fields: [referenceSaleId], references: [id])
+  freeTransferSales      Sale[]           @relation("SaleFreeTransferRef")
+  originalSale           Sale?            @relation("SaleReplacementChain", fields: [originalSaleId], references: [id])
+  replacementSales       Sale[]           @relation("SaleReplacementChain")
+  items                  SaleItem[]
+  creditNotes            CreditNote[]     @relation("CreditNoteOriginalSale")
+  warrantiesAsOriginal   WarrantyReturn[] @relation("WarrantyOriginalSale")
+  warrantyAsReplacement  WarrantyReturn?  @relation("WarrantyReplacementSale")
+  warrantyAsFreeTransfer WarrantyReturn?  @relation("WarrantyFreeTransferSale")
 
   @@unique([companyId, series, correlative])
   @@unique([companyId, receiptNumber])
@@ -326,11 +363,12 @@ model Sale {
   @@index([sellerUserId])
   @@index([status])
   @@index([customerDocNumber])
+  @@index([referenceSaleId])
   @@map("sales")
 }
 
 model SaleItem {
-  id                   String          @id @default(uuid())
+  id                   String               @id @default(uuid())
   saleId               String
   sourceLocationId     String?
   itemId               String?
@@ -338,25 +376,27 @@ model SaleItem {
   catalogId            String?
   descriptionSnapshot  String
   serialNumberSnapshot String?
-  unitMeasure          String          @default("UND")
-  quantity             Int             @default(1)
-  unitPrice            Decimal         @db.Decimal(10, 2)
-  subtotal             Decimal         @db.Decimal(10, 2)
-  isGift               Boolean         @default(false)
-  isThirdPartyPass     Boolean         @default(false)
+  unitMeasure          String               @default("UND")
+  quantity             Int                  @default(1)
+  unitPrice            Decimal              @db.Decimal(10, 2)
+  subtotal             Decimal              @db.Decimal(10, 2)
+  referenceUnitValue   Decimal?             @db.Decimal(10, 2)
+  isGift               Boolean              @default(false)
+  isThirdPartyPass     Boolean              @default(false)
   passOriginStore      String?
   passBrand            String?
   passModel            String?
-  passAgreedCost       Decimal?        @db.Decimal(10, 2)
-  passPaid             Boolean         @default(false)
+  passAgreedCost       Decimal?             @db.Decimal(10, 2)
+  passPaid             Boolean              @default(false)
   passPaidAt           DateTime?
   passPaidNotes        String?
 
-  sale                 Sale            @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  sourceLocation       Location?       @relation("SaleItemSourceLocation", fields: [sourceLocationId], references: [id])
-  item                 HardwareItem?   @relation(fields: [itemId], references: [id])
-  quantityStock        QuantityStock?  @relation(fields: [quantityStockId], references: [id])
-  catalog              ProductCatalog? @relation(fields: [catalogId], references: [id])
+  sale                 Sale                 @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  sourceLocation       Location?            @relation("SaleItemSourceLocation", fields: [sourceLocationId], references: [id])
+  item                 HardwareItem?        @relation(fields: [itemId], references: [id])
+  quantityStock        QuantityStock?       @relation(fields: [quantityStockId], references: [id])
+  catalog              ProductCatalog?      @relation(fields: [catalogId], references: [id])
+  warrantyReturnItems  WarrantyReturnItem[]
 
   @@index([saleId])
   @@index([isThirdPartyPass, passPaid])
@@ -365,28 +405,107 @@ model SaleItem {
 }
 
 model WarrantyReturn {
-  id                     String       @id @default(uuid())
-  code                   String       @unique
+  id                     String               @id @default(uuid())
+  code                   String               @unique
   type                   WarrantyType
-  originalSaleId         String       @unique
-  replacementSaleId      String?      @unique
-  returnedHardwareItemId String
+  originalSaleId         String
+  replacementSaleId      String?              @unique
+  returnedHardwareItemId String?
+  creditNoteId           String?              @unique
+  freeTransferSaleId     String?              @unique
   reason                 String
-  refundAmount           Decimal      @db.Decimal(10, 2)
-  extraChargedAmount     Decimal      @db.Decimal(10, 2)
+  refundAmount           Decimal              @db.Decimal(10, 2)
+  extraChargedAmount     Decimal              @db.Decimal(10, 2)
   processedByUserId      String
   locationId             String
-  createdAt              DateTime     @default(now())
+  createdAt              DateTime             @default(now())
 
-  originalSale           Sale         @relation("WarrantyOriginalSale", fields: [originalSaleId], references: [id])
-  replacementSale        Sale?        @relation("WarrantyReplacementSale", fields: [replacementSaleId], references: [id])
-  returnedHardwareItem   HardwareItem @relation(fields: [returnedHardwareItemId], references: [id])
-  processedBy            User         @relation("WarrantyProcessedBy", fields: [processedByUserId], references: [id])
-  location               Location     @relation("WarrantyLocation", fields: [locationId], references: [id])
+  originalSale           Sale                 @relation("WarrantyOriginalSale", fields: [originalSaleId], references: [id])
+  replacementSale        Sale?                @relation("WarrantyReplacementSale", fields: [replacementSaleId], references: [id])
+  returnedHardwareItem   HardwareItem?        @relation(fields: [returnedHardwareItemId], references: [id])
+  creditNote             CreditNote?          @relation(fields: [creditNoteId], references: [id])
+  freeTransferSale       Sale?                @relation("WarrantyFreeTransferSale", fields: [freeTransferSaleId], references: [id])
+  processedBy            User                 @relation("WarrantyProcessedBy", fields: [processedByUserId], references: [id])
+  location               Location             @relation("WarrantyLocation", fields: [locationId], references: [id])
+  items                  WarrantyReturnItem[]
 
+  @@index([originalSaleId])
   @@index([locationId, createdAt])
   @@index([returnedHardwareItemId])
   @@map("warranty_returns")
+}
+
+model WarrantyReturnItem {
+  id                        String                   @id @default(uuid())
+  warrantyReturnId          String
+  saleItemId                String
+  hardwareItemId            String?
+  catalogId                 String?
+  companyId                 String?
+  descriptionSnapshot       String
+  serialNumberSnapshot      String?
+  quantity                  Int                      @default(1)
+  unitPriceSnapshot         Decimal                  @db.Decimal(10, 2)
+  isGift                    Boolean                  @default(false)
+  isThirdPartyPass          Boolean                  @default(false)
+  disposition               WarrantyItemDisposition
+  resolutionStatus          WarrantyResolutionStatus @default(NO_APLICA)
+  resolvedAt                DateTime?
+  resolvedByUserId          String?
+  resolvedLocationId        String?
+  resolutionNotes           String?
+  replacementHardwareItemId String?
+  replacementSerialSnapshot String?
+  replacementLocationId     String?
+  replacementCompanyId      String?
+  createdAt                 DateTime                 @default(now())
+
+  warrantyReturn            WarrantyReturn           @relation(fields: [warrantyReturnId], references: [id], onDelete: Cascade)
+  saleItem                  SaleItem                 @relation(fields: [saleItemId], references: [id])
+  hardwareItem              HardwareItem?            @relation("WarrantyItemReturnedHw", fields: [hardwareItemId], references: [id])
+  catalog                   ProductCatalog?          @relation(fields: [catalogId], references: [id])
+  company                   Company?                 @relation("WarrantyItemCompany", fields: [companyId], references: [id])
+  resolvedBy                User?                    @relation("WarrantyItemResolvedBy", fields: [resolvedByUserId], references: [id])
+  resolvedLocation          Location?                @relation("WarrantyItemResolvedLocation", fields: [resolvedLocationId], references: [id])
+  replacementHardwareItem   HardwareItem?            @relation("WarrantyItemReplacementHw", fields: [replacementHardwareItemId], references: [id])
+  replacementLocation       Location?                @relation("WarrantyItemReplacementLocation", fields: [replacementLocationId], references: [id])
+  replacementCompany        Company?                 @relation("WarrantyItemReplacementCompany", fields: [replacementCompanyId], references: [id])
+
+  @@index([warrantyReturnId])
+  @@index([saleItemId])
+  @@index([resolutionStatus, createdAt])
+  @@index([hardwareItemId])
+  @@index([catalogId, companyId])
+  @@map("warranty_return_items")
+}
+
+model CreditNote {
+  id                String               @id @default(uuid())
+  series            String
+  correlative       Int
+  creditNoteNumber  String
+  companyId         String
+  originalSaleId    String
+  reasonCode        CreditNoteReasonCode
+  reasonDescription String
+  taxableAmount     Decimal              @db.Decimal(10, 2)
+  igvAmount         Decimal              @db.Decimal(10, 2)
+  totalAmount       Decimal              @db.Decimal(10, 2)
+  sunatStatus       SunatStatus          @default(PENDIENTE_ENVIO)
+  sunatHash         String?
+  issuedByUserId    String
+  createdAt         DateTime             @default(now())
+
+  company           Company              @relation(fields: [companyId], references: [id])
+  originalSale      Sale                 @relation("CreditNoteOriginalSale", fields: [originalSaleId], references: [id])
+  issuedBy          User                 @relation("CreditNoteIssuedBy", fields: [issuedByUserId], references: [id])
+  warrantyReturn    WarrantyReturn?
+
+  @@unique([companyId, series, correlative])
+  @@unique([companyId, creditNoteNumber])
+  @@index([originalSaleId])
+  @@index([companyId, createdAt])
+  @@map("credit_notes")
 }
 
 model GiftKit {
