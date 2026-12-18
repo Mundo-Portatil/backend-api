@@ -1,3 +1,4 @@
+import type { CreditNoteReasonCodeValue } from '../../domain/entities/credit-note.entity';
 import type {
   CustomerDocTypeValue,
   PaymentBreakdownItem,
@@ -7,6 +8,7 @@ import type {
   SaleStatusValue,
   SunatStatusValue,
 } from '../../domain/entities/sale.entity';
+import type { WarrantyTypeValue } from '../../domain/entities/warranty-return.entity';
 
 export interface SaleItemResponseDto {
   id: string;
@@ -19,8 +21,11 @@ export interface SaleItemResponseDto {
   serialNumberSnapshot: string | null;
   unitMeasure: string;
   quantity: number;
+  returnedQuantity: number;
+  remainingQuantity: number;
   unitPrice: number;
   subtotal: number;
+  referenceUnitValue: number | null;
   isGift: boolean;
   isThirdPartyPass: boolean;
   passOriginStore: string | null;
@@ -30,6 +35,32 @@ export interface SaleItemResponseDto {
   passPaid: boolean;
   passPaidAt: Date | null;
   passPaidNotes: string | null;
+}
+
+export interface SaleLinkedWarrantyDto {
+  id: string;
+  code: string;
+  type: WarrantyTypeValue;
+  reason: string;
+  refundAmount: number;
+  extraChargedAmount: number;
+  creditNoteId: string | null;
+  creditNoteNumber: string | null;
+  replacementSaleId: string | null;
+  replacementReceiptNumber: string | null;
+  freeTransferSaleId: string | null;
+  freeTransferReceiptNumber: string | null;
+  createdAt: Date;
+}
+
+export interface SaleLinkedCreditNoteDto {
+  id: string;
+  creditNoteNumber: string;
+  reasonCode: CreditNoteReasonCodeValue;
+  sunatReasonCode: '06' | '07';
+  reasonDescription: string;
+  totalAmount: number;
+  createdAt: Date;
 }
 
 export interface SaleSummaryResponseDto {
@@ -61,6 +92,10 @@ export interface SaleSummaryResponseDto {
   status: SaleStatusValue;
   sunatStatus: SunatStatusValue;
   sunatHash: string | null;
+  isFreeTransfer: boolean;
+  freeTransferLegend: string | null;
+  referenceSaleId: string | null;
+  referenceReceiptNumber: string | null;
   originalSaleId: string | null;
   voidReason: string | null;
   voidedAt: Date | null;
@@ -72,6 +107,14 @@ export interface SaleSummaryResponseDto {
 
 export interface SaleDetailResponseDto extends SaleSummaryResponseDto {
   items: SaleItemResponseDto[];
+  warranties: SaleLinkedWarrantyDto[];
+  creditNotes: SaleLinkedCreditNoteDto[];
+}
+
+export interface SaleDetailEnrichment {
+  returnedQtyMap?: Map<string, number>;
+  warranties?: SaleLinkedWarrantyDto[];
+  creditNotes?: SaleLinkedCreditNoteDto[];
 }
 
 export function toSaleSummaryDto(sale: SaleEntity): SaleSummaryResponseDto {
@@ -104,6 +147,10 @@ export function toSaleSummaryDto(sale: SaleEntity): SaleSummaryResponseDto {
     status: sale.status,
     sunatStatus: sale.sunatStatus,
     sunatHash: sale.sunatHash,
+    isFreeTransfer: sale.isFreeTransfer,
+    freeTransferLegend: sale.freeTransferLegend,
+    referenceSaleId: sale.referenceSaleId,
+    referenceReceiptNumber: sale.referenceReceiptNumber ?? null,
     originalSaleId: sale.originalSaleId,
     voidReason: sale.voidReason,
     voidedAt: sale.voidedAt,
@@ -114,31 +161,47 @@ export function toSaleSummaryDto(sale: SaleEntity): SaleSummaryResponseDto {
   };
 }
 
-export function toSaleDetailDto(sale: SaleEntity): SaleDetailResponseDto {
+export function toSaleDetailDto(
+  sale: SaleEntity,
+  enrichment?: SaleDetailEnrichment,
+): SaleDetailResponseDto {
+  const returnedMap = enrichment?.returnedQtyMap;
   return {
     ...toSaleSummaryDto(sale),
-    items: sale.items.map((item) => ({
-      id: item.id,
-      sourceLocationId: item.sourceLocationId,
-      sourceLocationName: item.sourceLocationName,
-      itemId: item.itemId,
-      quantityStockId: item.quantityStockId,
-      catalogId: item.catalogId,
-      descriptionSnapshot: item.descriptionSnapshot,
-      serialNumberSnapshot: item.serialNumberSnapshot,
-      unitMeasure: item.unitMeasure,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      subtotal: item.subtotal,
-      isGift: item.isGift,
-      isThirdPartyPass: item.isThirdPartyPass,
-      passOriginStore: item.passOriginStore,
-      passBrand: item.passBrand,
-      passModel: item.passModel,
-      passAgreedCost: item.passAgreedCost,
-      passPaid: item.passPaid,
-      passPaidAt: item.passPaidAt,
-      passPaidNotes: item.passPaidNotes,
-    })),
+    items: sale.items.map((item) => {
+      const returnedQuantity = Math.min(
+        item.quantity,
+        returnedMap?.get(item.id) ?? 0,
+      );
+      const remainingQuantity = Math.max(0, item.quantity - returnedQuantity);
+      return {
+        id: item.id,
+        sourceLocationId: item.sourceLocationId,
+        sourceLocationName: item.sourceLocationName,
+        itemId: item.itemId,
+        quantityStockId: item.quantityStockId,
+        catalogId: item.catalogId,
+        descriptionSnapshot: item.descriptionSnapshot,
+        serialNumberSnapshot: item.serialNumberSnapshot,
+        unitMeasure: item.unitMeasure,
+        quantity: item.quantity,
+        returnedQuantity,
+        remainingQuantity,
+        unitPrice: item.unitPrice,
+        subtotal: item.subtotal,
+        referenceUnitValue: item.referenceUnitValue,
+        isGift: item.isGift,
+        isThirdPartyPass: item.isThirdPartyPass,
+        passOriginStore: item.passOriginStore,
+        passBrand: item.passBrand,
+        passModel: item.passModel,
+        passAgreedCost: item.passAgreedCost,
+        passPaid: item.passPaid,
+        passPaidAt: item.passPaidAt,
+        passPaidNotes: item.passPaidNotes,
+      };
+    }),
+    warranties: enrichment?.warranties ?? [],
+    creditNotes: enrichment?.creditNotes ?? [],
   };
 }

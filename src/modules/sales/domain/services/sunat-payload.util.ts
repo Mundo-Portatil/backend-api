@@ -1,4 +1,8 @@
+import type { CreditNoteReasonCodeValue } from '../entities/credit-note.entity';
 import type { CustomerDocTypeValue, ReceiptTypeValue } from '../entities/sale.entity';
+
+export const FREE_TRANSFER_LEGEND =
+  'TRANSFERENCIA GRATUITA DE UN BIEN Y/O SERVICIO PRESTADO GRATUITAMENTE';
 
 function mapReceiptTypeCode(receiptType: ReceiptTypeValue): string {
   switch (receiptType) {
@@ -22,14 +26,33 @@ function mapCustomerDocCode(docType: CustomerDocTypeValue): string {
   }
 }
 
-export function resolveReceiptTitle(receiptType: ReceiptTypeValue): string {
-  switch (receiptType) {
-    case 'BOLETA':
-      return 'BOLETA DE VENTA ELECTRÓNICA';
-    case 'FACTURA':
-      return 'FACTURA ELECTRÓNICA';
-    case 'NOTA_VENTA':
-      return 'NOTA DE VENTA';
+export function resolveReceiptTitle(
+  receiptType: ReceiptTypeValue,
+  isFreeTransfer = false,
+): string {
+  const baseTitle = (() => {
+    switch (receiptType) {
+      case 'BOLETA':
+        return 'BOLETA DE VENTA ELECTRÓNICA';
+      case 'FACTURA':
+        return 'FACTURA ELECTRÓNICA';
+      case 'NOTA_VENTA':
+        return 'NOTA DE VENTA';
+    }
+  })();
+
+  return isFreeTransfer ? `${baseTitle} — TRANSFERENCIA GRATUITA` : baseTitle;
+}
+
+export function resolveCreditNoteReasonLabel(reasonCode: CreditNoteReasonCodeValue): {
+  sunatCode: '06' | '07';
+  label: string;
+} {
+  switch (reasonCode) {
+    case 'DEVOLUCION_TOTAL':
+      return { sunatCode: '06', label: 'Devolución total' };
+    case 'DEVOLUCION_POR_ITEM':
+      return { sunatCode: '07', label: 'Devolución por ítem' };
   }
 }
 
@@ -70,6 +93,27 @@ export function buildSunatQrPayload(input: {
   const hash = input.sunatHash ?? 'SIMULADO';
 
   return `${input.companyRuc}|${typeCode}|${input.series}|${correlativeStr}|${input.igvAmount.toFixed(2)}|${input.totalAmount.toFixed(2)}|${dateStr}|${docCode}|${docNumber}|${hash}|`;
+}
+
+export function buildCreditNoteQrPayload(input: {
+  companyRuc: string;
+  series: string;
+  correlative: number;
+  igvAmount: number;
+  totalAmount: number;
+  issuedAt: Date;
+  customerDocType: CustomerDocTypeValue;
+  customerDocNumber: string | null;
+  sunatHash: string | null;
+}): string {
+  const docCode = mapCustomerDocCode(input.customerDocType);
+  const docNumber = input.customerDocNumber ?? '-';
+  const dateStr = input.issuedAt.toISOString().slice(0, 10);
+  const correlativeStr = String(input.correlative).padStart(8, '0');
+  const hash = input.sunatHash ?? 'SIMULADO';
+
+  // Código SUNAT '07' = Nota de Crédito Electrónica
+  return `${input.companyRuc}|07|${input.series}|${correlativeStr}|${input.igvAmount.toFixed(2)}|${input.totalAmount.toFixed(2)}|${dateStr}|${docCode}|${docNumber}|${hash}|`;
 }
 
 export function buildSimulatedConsultationUrl(

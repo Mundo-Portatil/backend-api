@@ -4,7 +4,13 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import {
+  SALES_RULES_CONFIG,
+  defaultSalesRulesConfig,
+  type SalesRulesConfigPort,
+} from '../../domain/config/sales-rules.config';
 import { SALE_REPOSITORY } from '../../domain/ports/out/sale-repository.port';
 import type { SaleRepositoryPort } from '../../domain/ports/out/sale-repository.port';
 import { HARDWARE_ITEM_REPOSITORY } from '../../../hardware-items/domain/ports/out/hardware-item-repository.port';
@@ -33,7 +39,10 @@ import {
   type CustomerDocTypeValue,
 } from '../../domain/entities/sale.entity';
 import { SaleItemEntity } from '../../domain/entities/sale-item.entity';
-import { buildSimulatedSunatHash } from '../../domain/services/sunat-payload.util';
+import {
+  FREE_TRANSFER_LEGEND,
+  buildSimulatedSunatHash,
+} from '../../domain/services/sunat-payload.util';
 import type {
   CreateSaleCommandDto,
   CreateSaleItemCommandDto,
@@ -78,6 +87,9 @@ export class CreateSaleUseCase {
     private readonly transactionManager: TransactionManagerPort,
     @Inject(AUDIT_LOG_PORT)
     private readonly auditLogPort: AuditLogPort,
+    @Optional()
+    @Inject(SALES_RULES_CONFIG)
+    private readonly salesRulesConfig: SalesRulesConfigPort = defaultSalesRulesConfig,
   ) {}
 
   async execute(
@@ -91,7 +103,6 @@ export class CreateSaleUseCase {
       );
     }
 
-    // Validar y precargar referencias de solo lectura en paralelo ANTES de abrir la transacción
     const prefetched = await this.validateAndPrefetchContext(dto);
 
     const created = await this.transactionManager.runInTransaction((tx) =>
@@ -110,6 +121,8 @@ export class CreateSaleUseCase {
         locationId: created.sale.locationId,
         sellerUserId: created.sale.sellerUserId,
         totalAmount: created.sale.totalAmount,
+        isFreeTransfer: created.sale.isFreeTransfer,
+        referenceSaleId: created.sale.referenceSaleId,
         hardwareItemIds: created.hardwareItemIds,
         serials: created.serials,
         thirdPartyPassCount: created.thirdPartyPassCount,
@@ -129,6 +142,7 @@ export class CreateSaleUseCase {
 
     this.validateCustomerDocument(dto);
 
+    const isFreeTransfer = Boolean(dto.isFreeTransfer);
     const locationIds = new Set<string>([dto.locationId]);
     const catalogIds = new Set<string>();
     const companyIds = new Set<string>();
@@ -141,16 +155,39 @@ export class CreateSaleUseCase {
       if (line.unitPrice < 0) {
         throw new BadRequestException('El precio unitario no puede ser negativo');
       }
-      if (line.isGift) {
-        if (line.unitPrice !== 0) {
+
+      if (isFreeTransfer) {
+        if (line.isThirdPartyPass) {
           throw new BadRequestException(
-            'Los productos marcados como regalo (isGift: true) deben tener unitPrice igual a 0',
+            'Una transferencia gratuita no puede incluir pases de terceros',
           );
         }
-      } else if (line.unitPrice <= 0) {
-        throw new BadRequestException(
-          'Los productos que no son regalo deben tener un precio de venta mayor a 0',
-        );
+        if (line.unitPrice !== 0) {
+          throw new BadRequestException(
+            'En una transferencia gratuita todos los productos deben tener precio unitario 0',
+          );
+        }
+        if (
+          line.referenceUnitValue === undefined ||
+          line.referenceUnitValue === null ||
+          line.referenceUnitValue <= 0
+        ) {
+          throw new BadRequestException(
+            'Cada producto de una transferencia gratuita requiere un valor referencial unitario mayor a 0',
+          );
+        }
+      } else {
+        if (line.isGift) {
+          if (line.unitPrice !== 0) {
+            throw new BadRequestException(
+              'Los productos marcados como regalo (isGift: true) deben tener unitPrice igual a 0',
+            );
+          }
+        } else if (line.unitPrice <= 0) {
+          throw new BadRequestException(
+            'Los productos que no son regalo deben tener un precio de venta mayor a 0',
+          );
+        }
       }
 
       if (line.isThirdPartyPass) {
@@ -257,6 +294,7 @@ export class CreateSaleUseCase {
   ): Promise<SaleCreationResult> {
     const context = prefetchedContext ?? (await this.validateAndPrefetchContext(dto));
 
+    const isFreeTransfer = Boolean(dto.isFreeTransfer);
     const saleLocation = context.locationsById.get(dto.locationId)!;
     const seller = context.seller;
     const resolvedCustomer = this.resolveAndValidateCustomer(dto);
@@ -462,6 +500,24 @@ export class CreateSaleUseCase {
       });
     }
 
+    const strictSingleCompany = this.salesRulesConfig.isStrictSingleCompany();
+    if (strictSingleCompany) {
+      if (ownCompanyIds.size > 1) {
+        throw new BadRequestException(
+          'No se permite mezclar productos de distintas empresas en un mismo comprobante',
+        );
+      }
+      if (
+        ownCompanyIds.size === 1 &&
+        dto.companyId?.trim() &&
+        !ownCompanyIds.has(dto.companyId.trim())
+      ) {
+        throw new BadRequestException(
+          'En modo de empresa única, la empresa de facturación debe coincidir con la empresa propietaria de los productos',
+        );
+      }
+    }
+
     const resolvedCompanyId =
       dto.companyId?.trim() ||
       (ownCompanyIds.size === 1 ? Array.from(ownCompanyIds)[0] : undefined);
@@ -520,8 +576,9 @@ export class CreateSaleUseCase {
           descriptionSnapshot: this.buildProductDescription(action.catalog),
           serialNumberSnapshot: action.hardwareItem.serialNumber,
           quantity: 1,
-          unitPrice: action.line.unitPrice,
-          isGift: action.line.isGift ?? false,
+          unitPrice: isFreeTransfer ? 0 : action.line.unitPrice,
+          isGift: isFreeTransfer ? true : (action.line.isGift ?? false),
+          referenceUnitValue: action.line.referenceUnitValue ?? null,
         }),
       );
     }
@@ -539,8 +596,9 @@ export class CreateSaleUseCase {
           descriptionSnapshot: this.buildProductDescription(action.catalog),
           serialNumberSnapshot: null,
           quantity: qty,
-          unitPrice: action.line.unitPrice,
-          isGift: action.line.isGift ?? false,
+          unitPrice: isFreeTransfer ? 0 : action.line.unitPrice,
+          isGift: isFreeTransfer ? true : (action.line.isGift ?? false),
+          referenceUnitValue: action.line.referenceUnitValue ?? null,
         }),
       );
     }
@@ -560,8 +618,11 @@ export class CreateSaleUseCase {
       );
     }
 
-    const { totalAmount } = SaleEntity.calculateTaxBreakdown(saleItems);
-    this.validatePaymentBreakdown(dto, totalAmount);
+    const { totalAmount } = SaleEntity.calculateTaxBreakdown(
+      saleItems,
+      isFreeTransfer,
+    );
+    this.validatePaymentBreakdown(dto, totalAmount, isFreeTransfer);
 
     const series = SaleEntity.resolveSeries(dto.receiptType);
 
@@ -612,9 +673,14 @@ export class CreateSaleUseCase {
       customerAddress: dto.customerAddress ?? null,
       observation: dto.observation ?? null,
       paymentMethod: dto.paymentMethod,
-      paymentBreakdown: dto.paymentBreakdown ?? null,
+      paymentBreakdown: isFreeTransfer ? [] : (dto.paymentBreakdown ?? null),
       sunatHash,
       originalSaleId,
+      isFreeTransfer,
+      freeTransferLegend: isFreeTransfer
+        ? dto.freeTransferLegend?.trim() || FREE_TRANSFER_LEGEND
+        : null,
+      referenceSaleId: isFreeTransfer ? (dto.referenceSaleId ?? null) : null,
       items: saleItems,
     });
 
@@ -672,7 +738,20 @@ export class CreateSaleUseCase {
   private validatePaymentBreakdown(
     dto: CreateSaleCommandDto,
     totalAmount: number,
+    isFreeTransfer: boolean,
   ): void {
+    if (isFreeTransfer) {
+      if (
+        dto.paymentBreakdown &&
+        dto.paymentBreakdown.some((entry) => entry.amount > 0)
+      ) {
+        throw new BadRequestException(
+          'Una transferencia gratuita no debe registrar montos cobrados en paymentBreakdown',
+        );
+      }
+      return;
+    }
+
     if (dto.paymentMethod === 'MIXTO') {
       if (!dto.paymentBreakdown || dto.paymentBreakdown.length === 0) {
         throw new BadRequestException(

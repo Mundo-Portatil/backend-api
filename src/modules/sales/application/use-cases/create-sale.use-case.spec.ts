@@ -316,6 +316,119 @@ describe('CreateSaleUseCase', () => {
     expect(mockQsRepo.upsert).toHaveBeenCalledWith('cat-laptop', 'loc-central', 'comp-b', -1, undefined, expect.anything());
   });
 
+  it('en modo multiempresa (strictSingleCompany: false) descuenta stock cuantitativo y serializado de su empresa real y NO de la empresa emisora', async () => {
+    const hwA = new HardwareItemEntity('hw-a', 'SN-A', 'cat-laptop', 'loc-central', 'comp-a', 'EN_STOCK');
+    const qsMouseB = new QuantityStockEntity('qs-mouse-b', 'cat-mouse', 'loc-puesto', 'comp-b', 8, 15, new Date());
+    mockHwRepo.findById.mockResolvedValue(hwA);
+    mockQsRepo.findByCatalogLocationAndCompany.mockImplementation(
+      async (_catId: string, _locId: string, compId: string) =>
+        compId === 'comp-b' ? qsMouseB : null,
+    );
+
+    const res = await useCase.execute(
+      {
+        receiptType: 'BOLETA',
+        companyId: 'comp-a',
+        locationId: 'loc-puesto',
+        sellerUserId: 'user-seller',
+        paymentMethod: 'EFECTIVO',
+        items: [
+          { sourceLocationId: 'loc-central', hardwareItemId: 'hw-a', unitPrice: 2500 },
+          {
+            sourceLocationId: 'loc-puesto',
+            catalogId: 'cat-mouse',
+            companyId: 'comp-b',
+            quantity: 2,
+            unitPrice: 40,
+          },
+          {
+            sourceLocationId: 'loc-puesto',
+            catalogId: 'cat-mouse',
+            companyId: 'comp-b',
+            quantity: 1,
+            unitPrice: 0,
+            isGift: true,
+          },
+        ],
+      },
+      { id: 'user-admin', role: 'ADMIN' },
+    );
+
+    expect(res.companyId).toBe('comp-a');
+    expect(res.totalAmount).toBe(2580);
+    expect(mockQsRepo.upsert).toHaveBeenCalledWith(
+      'cat-laptop',
+      'loc-central',
+      'comp-a',
+      -1,
+      undefined,
+      expect.anything(),
+    );
+    expect(mockQsRepo.upsert).toHaveBeenCalledWith(
+      'cat-mouse',
+      'loc-puesto',
+      'comp-b',
+      -3,
+      undefined,
+      expect.anything(),
+    );
+  });
+
+  it('en modo estricto (strictSingleCompany: true) bloquea mezclar distintas empresas o facturar con otra empresa', async () => {
+    const strictUseCase = new CreateSaleUseCase(
+      mockSaleRepo,
+      mockHwRepo,
+      mockQsRepo,
+      mockCatalogRepo,
+      mockCompanyRepo,
+      mockLocationRepo,
+      mockUserRepo,
+      mockTxManager,
+      mockAuditLog,
+      {
+        isStrictSingleCompany: () => true,
+        getConfig: () => ({ strictSingleCompany: true }),
+      },
+    );
+
+    const hwA = new HardwareItemEntity('hw-a', 'SN-A', 'cat-laptop', 'loc-central', 'comp-a', 'EN_STOCK');
+    const hwB = new HardwareItemEntity('hw-b', 'SN-B', 'cat-laptop', 'loc-central', 'comp-b', 'EN_STOCK');
+    mockHwRepo.findById.mockImplementation(async (id: string) => (id === 'hw-a' ? hwA : hwB));
+
+    await expect(
+      strictUseCase.execute(
+        {
+          receiptType: 'BOLETA',
+          companyId: 'comp-a',
+          locationId: 'loc-puesto',
+          sellerUserId: 'user-seller',
+          paymentMethod: 'EFECTIVO',
+          items: [
+            { sourceLocationId: 'loc-central', hardwareItemId: 'hw-a', unitPrice: 2000 },
+            { sourceLocationId: 'loc-central', hardwareItemId: 'hw-b', unitPrice: 2200 },
+          ],
+        },
+        { id: 'user-admin', role: 'ADMIN' },
+      ),
+    ).rejects.toThrow(/mezclar productos de distintas empresas/);
+
+    await expect(
+      strictUseCase.execute(
+        {
+          receiptType: 'BOLETA',
+          companyId: 'comp-b',
+          locationId: 'loc-puesto',
+          sellerUserId: 'user-seller',
+          paymentMethod: 'EFECTIVO',
+          items: [
+            { sourceLocationId: 'loc-central', hardwareItemId: 'hw-a', unitPrice: 2000 },
+          ],
+        },
+        { id: 'user-admin', role: 'ADMIN' },
+      ),
+    ).rejects.toThrow(/empresa única/);
+  });
+
   it('permite omitir tipo de documento y nombre de cliente, pero valida formato si se ingresa documento o pago MIXTO descuadrado', async () => {
     const fastFactura = await useCase.execute(
       {
@@ -441,5 +554,76 @@ describe('CreateSaleUseCase', () => {
       undefined,
       expect.anything(),
     );
+  });
+
+  it('emite comprobante de Transferencia Gratuita (isFreeTransfer) con total 0, condición GRATUITO y exige referenceUnitValue > 0', async () => {
+    const qsMouse = new QuantityStockEntity(
+      'qs-mouse',
+      'cat-mouse',
+      'loc-puesto',
+      'comp-a',
+      10,
+      15,
+      new Date(),
+    );
+    mockQsRepo.findByCatalogLocationAndCompany.mockResolvedValue(qsMouse);
+
+    await expect(
+      useCase.execute(
+        {
+          receiptType: 'BOLETA',
+          companyId: 'comp-a',
+          locationId: 'loc-puesto',
+          sellerUserId: 'user-seller',
+          paymentMethod: 'EFECTIVO',
+          isFreeTransfer: true,
+          items: [
+            {
+              sourceLocationId: 'loc-puesto',
+              catalogId: 'cat-mouse',
+              companyId: 'comp-a',
+              quantity: 1,
+              unitPrice: 0,
+              isGift: true,
+            },
+          ],
+        },
+        { id: 'user-admin', role: 'ADMIN' },
+      ),
+    ).rejects.toThrow(/valor referencial/i);
+
+    const freeSale = await useCase.execute(
+      {
+        receiptType: 'BOLETA',
+        companyId: 'comp-a',
+        locationId: 'loc-puesto',
+        sellerUserId: 'user-seller',
+        paymentMethod: 'EFECTIVO',
+        isFreeTransfer: true,
+        referenceSaleId: 'orig-sale-1',
+        items: [
+          {
+            sourceLocationId: 'loc-puesto',
+            catalogId: 'cat-mouse',
+            companyId: 'comp-a',
+            quantity: 1,
+            unitPrice: 0,
+            isGift: true,
+            referenceUnitValue: 45,
+          },
+        ],
+      },
+      { id: 'user-admin', role: 'ADMIN' },
+    );
+
+    expect(freeSale.isFreeTransfer).toBe(true);
+    expect(freeSale.paymentCondition).toBe('GRATUITO');
+    expect(freeSale.totalAmount).toBe(0);
+    expect(freeSale.taxableAmount).toBe(0);
+    expect(freeSale.igvAmount).toBe(0);
+    expect(freeSale.freeTransferLegend).toBe(
+      'TRANSFERENCIA GRATUITA DE UN BIEN Y/O SERVICIO PRESTADO GRATUITAMENTE',
+    );
+    expect(freeSale.items[0].referenceUnitValue).toBe(45);
   });
 });

@@ -13,6 +13,7 @@ export interface ReceiptItemResponseDto {
   unitPrice: number;
   subtotal: number;
   isGift: boolean;
+  referenceUnitValue: number | null;
 }
 
 export interface ReceiptResponseDto {
@@ -39,6 +40,10 @@ export interface ReceiptResponseDto {
   paymentCondition: string;
   sellerName: string;
   observation: string | null;
+  isFreeTransfer: boolean;
+  freeTransferLegend: string | null;
+  referenceSaleId: string | null;
+  referenceReceiptNumber: string | null;
   items: ReceiptItemResponseDto[];
   taxableAmount: number;
   igvAmount: number;

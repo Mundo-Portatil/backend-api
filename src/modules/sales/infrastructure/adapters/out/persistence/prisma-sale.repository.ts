@@ -19,6 +19,11 @@ const standardSaleIncludes = {
   location: true,
   seller: true,
   registeredBy: true,
+  referenceSale: {
+    select: {
+      receiptNumber: true,
+    },
+  },
   items: {
     include: {
       sourceLocation: true,
@@ -152,7 +157,7 @@ export class PrismaSaleRepository implements SaleRepositoryPort {
     return (agg._max.correlative ?? 0) + 1;
   }
 
-  async updateVoidStatus(sale: SaleEntity, tx?: unknown): Promise<SaleEntity> {
+  async updateReturnStatus(sale: SaleEntity, tx?: unknown): Promise<SaleEntity> {
     const client = this.getClient(tx);
     const updated = await client.sale.update({
       where: { id: sale.id },
@@ -165,6 +170,34 @@ export class PrismaSaleRepository implements SaleRepositoryPort {
       include: standardSaleIncludes,
     });
     return SaleMapper.toDomain(updated);
+  }
+
+  async updateVoidStatus(sale: SaleEntity, tx?: unknown): Promise<SaleEntity> {
+    return this.updateReturnStatus(sale, tx);
+  }
+
+  async findReturnedQuantitiesBySaleId(
+    saleId: string,
+    tx?: unknown,
+  ): Promise<Map<string, number>> {
+    const client = this.getClient(tx);
+    const grouped = await client.warrantyReturnItem.groupBy({
+      by: ['saleItemId'],
+      where: {
+        saleItem: {
+          saleId,
+        },
+      },
+      _sum: {
+        quantity: true,
+      },
+    });
+
+    const result = new Map<string, number>();
+    for (const row of grouped) {
+      result.set(row.saleItemId, row._sum.quantity ?? 0);
+    }
+    return result;
   }
 
   async findThirdPartyPasses(

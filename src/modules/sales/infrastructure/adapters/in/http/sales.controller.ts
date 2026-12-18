@@ -30,8 +30,14 @@ import { GetThirdPartyPassesUseCase } from '../../../../application/use-cases/ge
 import { PayThirdPartyPassUseCase } from '../../../../application/use-cases/pay-third-party-pass.use-case';
 import { CreateWarrantyUseCase } from '../../../../application/use-cases/create-warranty.use-case';
 import { GetWarrantiesUseCase } from '../../../../application/use-cases/get-warranties.use-case';
+import { GetWarrantyActUseCase } from '../../../../application/use-cases/get-warranty-act.use-case';
+import { GetPendingWarrantyItemsUseCase } from '../../../../application/use-cases/get-pending-warranty-items.use-case';
 import { ResolveWarrantyItemUseCase } from '../../../../application/use-cases/resolve-warranty-item.use-case';
+import { ResolveDirectWarrantyItemUseCase } from '../../../../application/use-cases/resolve-direct-warranty-item.use-case';
+import { GetCreditNotesUseCase } from '../../../../application/use-cases/get-credit-notes.use-case';
+import { GetCreditNoteReceiptUseCase } from '../../../../application/use-cases/get-credit-note-receipt.use-case';
 import { GetSellersUseCase } from '../../../../application/use-cases/get-sellers.use-case';
+import { GetSalesConfigUseCase } from '../../../../application/use-cases/get-sales-config.use-case';
 import { CreateSaleHttpDto } from './dto/create-sale.http-dto';
 import { QuerySalesHttpDto } from './dto/query-sales.http-dto';
 import { QuerySaleDetailHttpDto } from './dto/query-sale-detail.http-dto';
@@ -39,7 +45,9 @@ import { QueryThirdPartyPassesHttpDto } from './dto/query-third-party-passes.htt
 import { PayThirdPartyPassHttpDto } from './dto/pay-third-party-pass.http-dto';
 import { CreateWarrantyHttpDto } from './dto/create-warranty.http-dto';
 import { QueryWarrantiesHttpDto } from './dto/query-warranties.http-dto';
+import { QueryPendingWarrantyItemsHttpDto } from './dto/query-pending-warranty-items.http-dto';
 import { ResolveWarrantyItemHttpDto } from './dto/resolve-warranty-item.http-dto';
+import { QueryCreditNotesHttpDto } from './dto/query-credit-notes.http-dto';
 import { QuerySellersHttpDto } from './dto/query-sellers.http-dto';
 
 @ApiTags('Sales')
@@ -56,19 +64,25 @@ export class SalesController {
     private readonly payThirdPartyPassUseCase: PayThirdPartyPassUseCase,
     private readonly createWarrantyUseCase: CreateWarrantyUseCase,
     private readonly getWarrantiesUseCase: GetWarrantiesUseCase,
+    private readonly getWarrantyActUseCase: GetWarrantyActUseCase,
+    private readonly getPendingWarrantyItemsUseCase: GetPendingWarrantyItemsUseCase,
     private readonly resolveWarrantyItemUseCase: ResolveWarrantyItemUseCase,
+    private readonly resolveDirectWarrantyItemUseCase: ResolveDirectWarrantyItemUseCase,
+    private readonly getCreditNotesUseCase: GetCreditNotesUseCase,
+    private readonly getCreditNoteReceiptUseCase: GetCreditNoteReceiptUseCase,
     private readonly getSellersUseCase: GetSellersUseCase,
+    private readonly getSalesConfigUseCase: GetSalesConfigUseCase,
   ) {}
 
   @Post()
   @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN)
   @ApiOperation({
-    summary: 'Registrar venta presencial multi-ubicación (ADMIN o ENCARGADO_ALMACEN)',
+    summary: 'Registrar venta presencial multi-ubicación o transferencia gratuita (ADMIN o ENCARGADO_ALMACEN)',
   })
   @ApiResponse({ status: 201, description: 'Venta registrada y stock descontado atómicamente' })
   @ApiResponse({
     status: 400,
-    description: 'Mezcla de empresas, stock insuficiente, documento inválido o pago mixto incorrecto',
+    description: 'Mezcla de empresas sin especificar, stock insuficiente, documento inválido o pago mixto incorrecto',
   })
   @ApiResponse({ status: 403, description: 'Rol sin permiso para emitir ventas' })
   async create(
@@ -90,6 +104,16 @@ export class SalesController {
     @CurrentUser() user: { id: string; role: Role; locationId: string | null },
   ) {
     return this.getSalesUseCase.execute(query, user);
+  }
+
+  @Get('config')
+  @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN, Role.VENDEDOR, Role.TECNICO)
+  @ApiOperation({
+    summary: 'Obtener banderas activas de reglas de ventas y garantías (ej. strictSingleCompany)',
+  })
+  @ApiResponse({ status: 200, description: 'Configuración de reglas del módulo de ventas' })
+  getConfig() {
+    return this.getSalesConfigUseCase.execute();
   }
 
   @Get('sellers')
@@ -138,12 +162,12 @@ export class SalesController {
   @Post('warranties')
   @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN)
   @ApiOperation({
-    summary: 'Registrar garantía atómica (DEVOLUCION_DINERO o CAMBIO_EQUIPO)',
+    summary:
+      'Registrar garantía atómica SUNAT-ready (DEVOLUCION_DINERO, CAMBIO_MISMO_MODELO o CAMBIO_OTRO_MODELO)',
   })
   @ApiResponse({ status: 201, description: 'Garantía procesada exitosamente' })
   @ApiResponse({ status: 400, description: 'Validación de negocio inválida' })
-  @ApiResponse({ status: 404, description: 'Venta o equipo no encontrado' })
-  @ApiResponse({ status: 409, description: 'La venta ya posee una garantía registrada' })
+  @ApiResponse({ status: 404, description: 'Venta o producto no encontrado' })
   async createWarranty(
     @Body() dto: CreateWarrantyHttpDto,
     @CurrentUser() user: { id: string; role: Role },
@@ -154,7 +178,7 @@ export class SalesController {
 
   @Get('warranties')
   @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN, Role.VENDEDOR, Role.TECNICO)
-  @ApiOperation({ summary: 'Listar garantías registradas' })
+  @ApiOperation({ summary: 'Listar garantías registradas con detalle de productos y documentos asociados' })
   @ApiResponse({ status: 200, description: 'Lista paginada de garantías' })
   async findWarranties(
     @Query() query: QueryWarrantiesHttpDto,
@@ -163,22 +187,72 @@ export class SalesController {
     return this.getWarrantiesUseCase.execute(query, user);
   }
 
-  @Patch('warranties/items/:hardwareItemId/resolve')
+  @Get('warranties/pending-items')
   @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN)
   @ApiOperation({
-    summary: 'Resolver equipo en estado EN_GARANTIA (REINGRESO_STOCK o DE_BAJA)',
+    summary:
+      'Bandeja unificada de productos en garantía (serializados por venta, cuantitativos por venta e ingresos directos sin venta)',
   })
-  @ApiResponse({ status: 200, description: 'Estado del equipo resuelto exitosamente' })
-  @ApiResponse({ status: 400, description: 'Equipo no está EN_GARANTIA o falta locationId' })
-  @ApiResponse({ status: 404, description: 'Equipo no encontrado' })
+  @ApiResponse({ status: 200, description: 'Listado paginado unificado de productos en garantía' })
+  async findPendingWarrantyItems(
+    @Query() query: QueryPendingWarrantyItemsHttpDto,
+    @CurrentUser() user: { id: string; role: Role },
+  ) {
+    return this.getPendingWarrantyItemsUseCase.execute(query, user);
+  }
+
+  @Patch('warranties/pending-items/:warrantyReturnItemId/resolve')
+  @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN)
+  @ApiOperation({
+    summary: 'Resolver ítem en garantía proveniente de venta (REINGRESO_STOCK o DE_BAJA)',
+  })
+  @ApiParam({
+    name: 'warrantyReturnItemId',
+    description: 'UUID de la línea WarrantyReturnItem en estado PENDIENTE',
+  })
+  @ApiResponse({ status: 200, description: 'Ítem de garantía resuelto exitosamente' })
+  @ApiResponse({ status: 400, description: 'Ítem no está PENDIENTE o falta sede destino' })
+  @ApiResponse({ status: 404, description: 'Ítem de garantía no encontrado' })
   async resolveWarrantyItem(
+    @Param('warrantyReturnItemId', new ParseUUIDPipe({ version: '4' }))
+    warrantyReturnItemId: string,
+    @Body() dto: ResolveWarrantyItemHttpDto,
+    @CurrentUser() user: { id: string; role: Role },
+    @Ip() ipAddress: string,
+  ) {
+    return this.resolveWarrantyItemUseCase.execute(
+      warrantyReturnItemId,
+      dto,
+      user,
+      ipAddress,
+    );
+  }
+
+  @Patch('warranties/direct-items/:hardwareItemId/resolve')
+  @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN)
+  @ApiOperation({
+    summary:
+      'Resolver equipo serializado puesto manualmente en EN_GARANTIA sin garantía de venta pendiente (REINGRESO_STOCK o DE_BAJA)',
+  })
+  @ApiParam({
+    name: 'hardwareItemId',
+    description: 'UUID del HardwareItem directo en estado EN_GARANTIA',
+  })
+  @ApiResponse({ status: 200, description: 'Equipo directo en garantía resuelto exitosamente' })
+  @ApiResponse({ status: 400, description: 'Equipo no está EN_GARANTIA o falta sede destino' })
+  @ApiResponse({ status: 404, description: 'Equipo serializado no encontrado' })
+  @ApiResponse({
+    status: 409,
+    description: 'El equipo posee un WarrantyReturnItem pendiente que debe resolverse por garantía de venta',
+  })
+  async resolveDirectWarrantyItem(
     @Param('hardwareItemId', new ParseUUIDPipe({ version: '4' }))
     hardwareItemId: string,
     @Body() dto: ResolveWarrantyItemHttpDto,
     @CurrentUser() user: { id: string; role: Role },
     @Ip() ipAddress: string,
   ) {
-    return this.resolveWarrantyItemUseCase.execute(
+    return this.resolveDirectWarrantyItemUseCase.execute(
       hardwareItemId,
       dto,
       user,
@@ -186,10 +260,55 @@ export class SalesController {
     );
   }
 
+  @Get('warranties/:id/act')
+  @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN, Role.VENDEDOR, Role.TECNICO)
+  @ApiOperation({
+    summary: 'Obtener estructura imprimible del Acta de Garantía / Canje (GAR-XXXXXX)',
+  })
+  @ApiParam({ name: 'id', description: 'UUID de la garantía' })
+  @ApiResponse({ status: 200, description: 'Acta de garantía estructurada para impresión' })
+  @ApiResponse({ status: 403, description: 'Sin permiso para consultar otro puesto' })
+  @ApiResponse({ status: 404, description: 'Garantía no encontrada' })
+  async getWarrantyAct(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @CurrentUser() user: { id: string; role: Role; locationId: string | null },
+  ) {
+    return this.getWarrantyActUseCase.execute(id, user);
+  }
+
+  @Get('credit-notes')
+  @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN, Role.VENDEDOR, Role.TECNICO)
+  @ApiOperation({
+    summary: 'Listar Notas de Crédito Electrónicas (BC01 / FC01) emitidas por garantías',
+  })
+  @ApiResponse({ status: 200, description: 'Listado paginado de Notas de Crédito' })
+  async findCreditNotes(
+    @Query() query: QueryCreditNotesHttpDto,
+    @CurrentUser() user: { id: string; role: Role; locationId: string | null },
+  ) {
+    return this.getCreditNotesUseCase.execute(query, user);
+  }
+
+  @Get('credit-notes/:id/receipt')
+  @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN, Role.VENDEDOR, Role.TECNICO)
+  @ApiOperation({
+    summary: 'Obtener estructura SUNAT-ready para impresión térmica de Nota de Crédito',
+  })
+  @ApiParam({ name: 'id', description: 'UUID de la Nota de Crédito' })
+  @ApiResponse({ status: 200, description: 'Nota de Crédito estructurada para impresión térmica' })
+  @ApiResponse({ status: 403, description: 'Sin acceso a Nota de Crédito de otro puesto' })
+  @ApiResponse({ status: 404, description: 'Nota de Crédito no encontrada' })
+  async getCreditNoteReceipt(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @CurrentUser() user: { id: string; role: Role; locationId: string | null },
+  ) {
+    return this.getCreditNoteReceiptUseCase.execute(id, user);
+  }
+
   @Get(':id/receipt')
   @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN, Role.VENDEDOR, Role.TECNICO)
   @ApiOperation({
-    summary: 'Obtener estructura SUNAT-ready para impresión térmica de comprobante',
+    summary: 'Obtener estructura SUNAT-ready para impresión térmica de comprobante (incluye Transferencia Gratuita)',
   })
   @ApiParam({
     name: 'id',
@@ -209,7 +328,7 @@ export class SalesController {
   @Get(':id')
   @Roles(Role.ADMIN, Role.ENCARGADO_ALMACEN, Role.VENDEDOR, Role.TECNICO)
   @ApiOperation({
-    summary: 'Obtener detalle de venta por UUID o receiptNumber (con companyId opcional)',
+    summary: 'Obtener detalle de venta por UUID o receiptNumber (con returnedQuantity y remainingQuantity por ítem)',
   })
   @ApiParam({
     name: 'id',
