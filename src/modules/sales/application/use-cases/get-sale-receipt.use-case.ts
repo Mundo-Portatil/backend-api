@@ -8,6 +8,7 @@ import { SALE_REPOSITORY } from '../../domain/ports/out/sale-repository.port';
 import type { SaleRepositoryPort } from '../../domain/ports/out/sale-repository.port';
 import { numberToSpanishWords } from '../../domain/services/amount-in-words.util';
 import {
+  FREE_TRANSFER_LEGEND,
   buildSimulatedConsultationUrl,
   buildSunatQrPayload,
   resolveReceiptTitle,
@@ -64,12 +65,19 @@ export class GetSaleReceiptUseCase {
       sunatHash: sale.sunatHash,
     });
 
-    const fallbackBreakdown =
-      sale.paymentBreakdown && sale.paymentBreakdown.length > 0
+    const fallbackBreakdown = sale.isFreeTransfer
+      ? []
+      : sale.paymentBreakdown && sale.paymentBreakdown.length > 0
         ? sale.paymentBreakdown
         : sale.paymentMethod !== 'MIXTO'
           ? [{ method: sale.paymentMethod, amount: sale.totalAmount }]
           : [];
+
+    let referenceReceiptNumber = sale.referenceReceiptNumber ?? null;
+    if (sale.referenceSaleId && !referenceReceiptNumber) {
+      const refSale = await this.saleRepository.findById(sale.referenceSaleId);
+      referenceReceiptNumber = refSale?.receiptNumber ?? null;
+    }
 
     return {
       saleId: sale.id,
@@ -82,7 +90,7 @@ export class GetSaleReceiptUseCase {
         receiptTerms: sale.companyReceiptTerms ?? null,
       },
       receiptType: sale.receiptType,
-      receiptTitle: resolveReceiptTitle(sale.receiptType),
+      receiptTitle: resolveReceiptTitle(sale.receiptType, sale.isFreeTransfer),
       receiptNumber: sale.receiptNumber,
       status: sale.status,
       issuedAt: sale.createdAt,
@@ -92,9 +100,15 @@ export class GetSaleReceiptUseCase {
         name: sale.customerName,
         address: sale.customerAddress,
       },
-      paymentCondition: sale.paymentCondition,
+      paymentCondition: sale.isFreeTransfer ? 'GRATUITO' : sale.paymentCondition,
       sellerName: sale.sellerName ?? '',
       observation: sale.observation,
+      isFreeTransfer: sale.isFreeTransfer,
+      freeTransferLegend: sale.isFreeTransfer
+        ? sale.freeTransferLegend || FREE_TRANSFER_LEGEND
+        : null,
+      referenceSaleId: sale.referenceSaleId,
+      referenceReceiptNumber,
       // El comprobante impreso nunca expone campos ni marcas de pases de terceros
       items: sale.items.map((item) => ({
         description: item.descriptionSnapshot,
@@ -104,6 +118,7 @@ export class GetSaleReceiptUseCase {
         unitPrice: item.unitPrice,
         subtotal: item.subtotal,
         isGift: item.isGift,
+        referenceUnitValue: item.referenceUnitValue,
       })),
       taxableAmount: sale.taxableAmount,
       igvAmount: sale.igvAmount,

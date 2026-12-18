@@ -22,6 +22,7 @@ export type PrismaSaleWithRelations = Sale & {
   location: Location;
   seller: User;
   registeredBy: User;
+  referenceSale?: { receiptNumber: string } | null;
   items: Array<
     SaleItem & {
       sourceLocation: Location | null;
@@ -67,6 +68,9 @@ export class SaleMapper {
       raw.passPaidAt,
       raw.passPaidNotes,
       raw.sourceLocation?.name ?? null,
+      raw.referenceUnitValue !== null && raw.referenceUnitValue !== undefined
+        ? Number(raw.referenceUnitValue)
+        : null,
     );
   }
 
@@ -114,6 +118,10 @@ export class SaleMapper {
       raw.location.name,
       raw.seller.name,
       raw.registeredBy.name,
+      raw.isFreeTransfer,
+      raw.freeTransferLegend,
+      raw.referenceSaleId,
+      raw.referenceSale?.receiptNumber ?? null,
     );
   }
 
@@ -144,6 +152,11 @@ export class SaleMapper {
       status: entity.status,
       sunatStatus: entity.sunatStatus,
       sunatHash: entity.sunatHash,
+      isFreeTransfer: entity.isFreeTransfer,
+      freeTransferLegend: entity.freeTransferLegend,
+      referenceSale: entity.referenceSaleId
+        ? { connect: { id: entity.referenceSaleId } }
+        : undefined,
       originalSale: entity.originalSaleId
         ? { connect: { id: entity.originalSaleId } }
         : undefined,
@@ -159,6 +172,7 @@ export class SaleMapper {
           quantity: item.quantity,
           unitPrice: item.unitPrice,
           subtotal: item.subtotal,
+          referenceUnitValue: item.referenceUnitValue,
           isGift: item.isGift,
           isThirdPartyPass: item.isThirdPartyPass,
           passOriginStore: item.passOriginStore,

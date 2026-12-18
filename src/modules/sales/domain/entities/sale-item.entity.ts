@@ -22,6 +22,7 @@ export class SaleItemEntity {
     public readonly passPaidAt: Date | null = null,
     public readonly passPaidNotes: string | null = null,
     public readonly sourceLocationName: string | null = null,
+    public readonly referenceUnitValue: number | null = null,
   ) {
     if (this.quantity <= 0 || !Number.isInteger(this.quantity)) {
       throw new Error('La cantidad de cada línea de venta debe ser un entero positivo');
@@ -31,6 +32,9 @@ export class SaleItemEntity {
     }
     if (this.isGift && this.unitPrice !== 0) {
       throw new Error('Un producto de regalo (isGift: true) debe tener precio unitario igual a 0');
+    }
+    if (this.referenceUnitValue !== null && this.referenceUnitValue < 0) {
+      throw new Error('El valor referencial unitario no puede ser negativo');
     }
     if (!this.descriptionSnapshot || !this.descriptionSnapshot.trim()) {
       throw new Error('La descripción de la línea de venta no puede estar vacía');
@@ -61,11 +65,16 @@ export class SaleItemEntity {
     isGift?: boolean;
     unitMeasure?: string;
     sourceLocationName?: string | null;
+    referenceUnitValue?: number | null;
   }): SaleItemEntity {
     const qty = props.quantity ?? 1;
     const isGift = props.isGift ?? false;
     const unitPrice = isGift ? 0 : Number(props.unitPrice.toFixed(2));
     const subtotal = isGift ? 0 : Number((qty * unitPrice).toFixed(2));
+    const refVal =
+      props.referenceUnitValue !== undefined && props.referenceUnitValue !== null
+        ? Number(props.referenceUnitValue.toFixed(2))
+        : null;
 
     return new SaleItemEntity(
       '',
@@ -90,6 +99,7 @@ export class SaleItemEntity {
       null,
       null,
       props.sourceLocationName ?? null,
+      refVal,
     );
   }
 
@@ -135,6 +145,7 @@ export class SaleItemEntity {
       null,
       null,
       null,
+      null,
     );
   }
 
@@ -172,6 +183,7 @@ export class SaleItemEntity {
       new Date(),
       notes !== undefined ? (notes?.trim() || null) : this.passPaidNotes,
       this.sourceLocationName,
+      this.referenceUnitValue,
     );
   }
 }
