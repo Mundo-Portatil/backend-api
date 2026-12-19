@@ -173,47 +173,47 @@ export class PrismaCatalogRepository implements CatalogRepositoryPort {
   }
 
   async findDetailWithStockSummary(id: string): Promise<CatalogItemWithStockSummary | null> {
-    const catalogItem = await this.prisma.productCatalog.findUnique({
-      where: { id },
-      include: {
-        category: true,
-      },
-    });
+    const [catalogItem, locations, serializedCounts] = await Promise.all([
+      this.prisma.productCatalog.findUnique({
+        where: { id },
+        include: {
+          category: true,
+          quantityStocks: {
+            include: { company: true },
+          },
+        },
+      }),
+      this.prisma.location.findMany({
+        where: { active: true },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.hardwareItem.groupBy({
+        by: ['locationId'],
+        where: {
+          catalogId: id,
+          status: ItemStatus.EN_STOCK,
+        },
+        _count: {
+          id: true,
+        },
+      }),
+    ]);
 
     if (!catalogItem) {
       return null;
     }
 
-    const locations = await this.prisma.location.findMany({
-      where: { active: true },
-      orderBy: { name: 'asc' },
-    });
-
-    const serializedCounts = await this.prisma.hardwareItem.groupBy({
-      by: ['locationId'],
-      where: {
-        catalogId: id,
-        status: ItemStatus.EN_STOCK,
-      },
-      _count: {
-        id: true,
-      },
-    });
-
     const serializedCountMap = new Map<string, number>();
-    for (const group of serializedCounts) {
-      serializedCountMap.set(group.locationId, group._count.id);
+    if (catalogItem.isSerialized) {
+      for (const group of serializedCounts) {
+        serializedCountMap.set(group.locationId, group._count.id);
+      }
     }
-
-    const quantityStocks = await this.prisma.quantityStock.findMany({
-      where: { catalogId: id },
-      include: { company: true },
-    });
 
     const quantityStockSumMap = new Map<string, number>();
     const companyBreakdownMap = new Map<string, Array<{ companyId: string; companyName: string; companyRuc: string; quantity: number }>>();
 
-    for (const q of quantityStocks) {
+    for (const q of catalogItem.quantityStocks) {
       const currentSum = quantityStockSumMap.get(q.locationId) || 0;
       quantityStockSumMap.set(q.locationId, currentSum + q.quantity);
 
