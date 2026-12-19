@@ -9,9 +9,13 @@ describe('PrismaCatalogRepository.findAll', () => {
     mockPrisma = {
       productCatalog: {
         findMany: jest.fn(),
+        findUnique: jest.fn(),
         count: jest.fn(),
       },
       quantityStock: {
+        groupBy: jest.fn(),
+      },
+      hardwareItem: {
         groupBy: jest.fn(),
       },
       location: {
@@ -102,5 +106,86 @@ describe('PrismaCatalogRepository.findAll', () => {
     expect(resFiltered.items[0].totalStock).toBe(2);
     expect(resFiltered.items[0].centralStock).toBe(5);
     expect(resFiltered.items[0].puestosStock).toBe(3);
+  });
+
+  it('findDetailWithStockSummary ejecuta todas las consultas en paralelo, incluye quantityStocks e ignora groupBy de hardware cuando no es serializado', async () => {
+    const now = new Date('2026-11-20T10:00:00.000Z');
+    mockPrisma.productCatalog.findUnique.mockResolvedValue({
+      id: 'prod-qty',
+      sku: 'SKU-QTY',
+      brand: 'Logitech',
+      model: 'M170',
+      categoryId: 'cat-2',
+      processor: null,
+      ramCapacity: null,
+      storageCapacity: null,
+      gpu: null,
+      screenSize: null,
+      description: null,
+      isSerialized: false,
+      minStockThreshold: 2,
+      isSecondHand: false,
+      active: true,
+      createdAt: now,
+      category: { name: 'MOUSE' },
+      quantityStocks: [
+        {
+          id: 'qs-1',
+          catalogId: 'prod-qty',
+          locationId: 'loc-central',
+          companyId: 'comp-1',
+          quantity: 7,
+          company: { name: 'Mundo Portátil S.A.C.', ruc: '20601234567' },
+        },
+      ],
+    });
+    mockPrisma.location.findMany.mockResolvedValue([
+      { id: 'loc-central', name: 'Almacén Central', type: 'ALMACEN_CENTRAL' },
+      { id: 'loc-puesto', name: 'Puesto 102', type: 'PUESTO' },
+    ]);
+    // Aunque hardwareItem.groupBy devuelva conteo residual, debe ignorarse al no ser serializado
+    mockPrisma.hardwareItem.groupBy.mockResolvedValue([
+      { locationId: 'loc-central', _count: { id: 99 } },
+    ]);
+
+    const detail = await repo.findDetailWithStockSummary('prod-qty');
+
+    expect(mockPrisma.productCatalog.findUnique).toHaveBeenCalledWith({
+      where: { id: 'prod-qty' },
+      include: {
+        category: true,
+        quantityStocks: { include: { company: true } },
+      },
+    });
+    expect(mockPrisma.location.findMany).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.hardwareItem.groupBy).toHaveBeenCalledTimes(1);
+    expect(detail?.totalStockOverall).toBe(7);
+    expect(detail?.stockSummary).toEqual([
+      {
+        locationId: 'loc-central',
+        locationName: 'Almacén Central',
+        locationType: 'ALMACEN_CENTRAL',
+        serializedCount: 0,
+        quantityCount: 7,
+        totalAvailable: 7,
+        companyBreakdown: [
+          {
+            companyId: 'comp-1',
+            companyName: 'Mundo Portátil S.A.C.',
+            companyRuc: '20601234567',
+            quantity: 7,
+          },
+        ],
+      },
+      {
+        locationId: 'loc-puesto',
+        locationName: 'Puesto 102',
+        locationType: 'PUESTO',
+        serializedCount: 0,
+        quantityCount: 0,
+        totalAvailable: 0,
+        companyBreakdown: [],
+      },
+    ]);
   });
 });
